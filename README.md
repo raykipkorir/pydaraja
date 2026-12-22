@@ -65,6 +65,15 @@ print(response.json())
  }
 ```
 
+### Account reference per payment
+The gateway's `account_reference` is used by default. Pass one to `trigger_stk_push` to identify a single payment, such as an order number.
+
+```python
+mpesa.trigger_stk_push(
+    phone_number="+254700000000", amount=1, account_reference="ORDER1042"
+)
+```
+
 ### Buy Goods (till numbers)
 STK push uses PayBill by default. To collect payments to a till, pass the transaction type and till number.
 `business_shortcode` is then the store/head office number that the passkey belongs to.

@@ -121,12 +121,15 @@ class MpesaPaymentGateway:
         phone_number: str,
         amount: int,
         transaction_description: str | None = None,
+        account_reference: str | None = None,
     ):
         """Initiate a stk push prompt payment.
 
         :param phone_number: Provide valid phone number
         :param amount: Amount to be sent. Must be greater than 0
-        :param callback_url: Callback url
+        :param transaction_description: Short description of the payment
+        :param account_reference: What this payment is for, e.g. an order number.
+            Defaults to the gateway's account_reference
         """
         _validate_phone_number(phone_number)
         phone_number = _format_phone_number(phone_number)
@@ -147,7 +150,7 @@ class MpesaPaymentGateway:
             "PartyB": self.till_number or self.business_shortcode,
             "PhoneNumber": phone_number,
             "CallBackURL": self.callback_url,
-            "AccountReference": self.account_reference,
+            "AccountReference": account_reference or self.account_reference,
             "TransactionDesc": transaction_description,
         }
         return self._make_request(url=self._stk_push_url, headers=headers, json=payload)  # noqa: E501
