@@ -1,5 +1,5 @@
 # pydaraja
-[![PyPI version](https://badge.fury.io/py/pydaraja.svg)](https://badge.fury.io/py/pydaraja)
+[![PyPI version](https://img.shields.io/pypi/v/pydaraja.svg)](https://pypi.org/project/pydaraja/)
 [![Wheel Status](https://img.shields.io/badge/wheel-yes-green.svg)](https://pypi.python.org/pypi/pydaraja/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 ## Description
