@@ -160,6 +160,14 @@ def test_paybill_is_the_default(http):
     assert payload["PartyB"] == "174379"
 
 
+@pytest.mark.parametrize("phone_number", ["712345678", "110345678"])
+def test_phone_number_without_a_prefix_gets_the_country_code(http, phone_number):
+    MpesaPaymentGateway(**CONFIG).trigger_stk_push(phone_number, 1)
+    payload = http.post.call_args.kwargs["json"]
+    assert payload["PartyA"] == f"254{phone_number}"
+    assert payload["PhoneNumber"] == f"254{phone_number}"
+
+
 def test_buy_goods_pays_the_till(http):
     mpesa = MpesaPaymentGateway(
         **CONFIG, transaction_type=TransactionType.BUY_GOODS, till_number="555555"

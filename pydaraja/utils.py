@@ -199,13 +199,8 @@ def _validate_phone_number(phone_number: str) -> None:
 
 
 def _format_phone_number(phone_number: str) -> str:
-    """Format phone number."""
-    if phone_number.startswith("+"):
-        return phone_number.strip("+")
-    if phone_number.startswith("0"):
-        return phone_number.replace("0", "254", 1)
-
-    return phone_number
+    """Format a valid phone number as 254 followed by 9 digits."""
+    return "254" + phone_number[-9:]
 
 
 def _validate_account_reference(account_reference: str) -> None:
