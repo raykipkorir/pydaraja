@@ -1,37 +1,56 @@
 """Custom exceptions."""
 
 
-class ClientError(Exception):
+class DarajaError(Exception):
+    """Base class for pydaraja errors.
+
+    :param status_code: HTTP status of Daraja's response, or None if the error was
+        raised without one, e.g. for an invalid phone number
+    :param error_code: Daraja's errorCode, or None if it didn't send one
+    """
+
+    def __init__(
+        self,
+        *args,
+        status_code: int | None = None,
+        error_code: str | None = None,
+    ) -> None:
+        super().__init__(*args)
+        self.status_code = status_code
+        self.error_code = error_code
+
+
+class ClientError(DarajaError):
     pass
 
 
-class IdempotencyError(Exception):
+class IdempotencyError(DarajaError):
     pass
 
 
-class InvalidCredentialsError(Exception):
+class InvalidCredentialsError(DarajaError):
     pass
 
 
-class InvalidUrlError(Exception):
+class InvalidUrlError(DarajaError):
     pass
 
 
-class InvalidPaymentAmountError(Exception):
+class InvalidPaymentAmountError(DarajaError):
     pass
 
 
-class InvalidPhoneNumberError(Exception):
+class InvalidPhoneNumberError(DarajaError):
     pass
 
 
-class InvalidCallbackUrlError(Exception):
+class InvalidCallbackUrlError(DarajaError):
     pass
 
 
-class InvalidCheckoutRequestIdError(Exception):
+class InvalidCheckoutRequestIdError(DarajaError):
     pass
 
 
-class InvalidAccountReferenceError(Exception):
+class InvalidAccountReferenceError(DarajaError):
     pass

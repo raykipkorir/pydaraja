@@ -16,6 +16,7 @@ from .constants import (
 )
 from .exceptions import (
     ClientError,
+    DarajaError,
     IdempotencyError,
     InvalidAccountReferenceError,
     InvalidCallbackUrlError,
@@ -99,9 +100,18 @@ def retry_policy(retries=5):
     return decorator
 
 
+def _error_details(response: Response) -> dict:
+    """Return what a DarajaError needs to know about the response."""
+    return {
+        "status_code": response.status_code,
+        "error_code": _response_data(response).get("errorCode"),
+    }
+
+
 def _handle_common_response_errors(response: Response):
     """Handle response after Daraja api post request."""
     data = _response_data(response)
+    details = _error_details(response)
 
     # handle payload errors when sending post requests.
     if (
@@ -109,19 +119,19 @@ def _handle_common_response_errors(response: Response):
         and data.get("errorMessage") == DarajaErrorMessages.INVALID_AMOUNT.value
     ):
         msg = "Invalid payment amount."
-        raise InvalidPaymentAmountError(msg)
+        raise InvalidPaymentAmountError(msg, **details)
     if (
         response.status_code == 400
         and data.get("errorMessage") == DarajaErrorMessages.INVALID_PHONE_NUMBER.value
     ):
         msg = "Invalid phone number."
-        raise InvalidPhoneNumberError(msg)
+        raise InvalidPhoneNumberError(msg, **details)
     if (
         response.status_code == 400
         and data.get("errorMessage") == DarajaErrorMessages.INVALID_CALLBACK_URL.value
     ):
         msg = "Invalid callback url."
-        raise InvalidCallbackUrlError(msg)
+        raise InvalidCallbackUrlError(msg, **details)
 
     # handle idempotency errors and any other error
     if response.status_code >= 400:
@@ -133,13 +143,15 @@ def _handle_common_response_errors(response: Response):
         ):
             msg = DarajaErrorMessages.IDEMPOTENCY_ERROR_MSG.value
             LOGGER.error(msg)
-            raise IdempotencyError(msg)
+            raise IdempotencyError(msg, **details)
         if (
             data.get("errorCode") in CLIENT_ERROR_CODES
             and data.get("errorMessage") == DarajaErrorMessages.WRONG_CREDENTIALS.value
         ):
             LOGGER.error(DarajaErrorMessages.WRONG_CREDENTIALS.value)
-            raise InvalidCredentialsError("Invalid business shortcode or passkey.")
+            raise InvalidCredentialsError(
+                "Invalid business shortcode or passkey.", **details
+            )
         if (
             data.get("errorCode") in CLIENT_ERROR_CODES
             and data.get("errorMessage")
@@ -147,16 +159,17 @@ def _handle_common_response_errors(response: Response):
         ):
             msg = DarajaErrorMessages.INVALID_CHECKOUT_REQUEST_ID.value
             LOGGER.error(msg)
-            raise InvalidCheckoutRequestIdError(msg)
+            raise InvalidCheckoutRequestIdError(msg, **details)
 
         # catch unknown errors
         msg = f"{data or response.text}, Status code: {response.status_code}"
         LOGGER.error(msg)
-        raise Exception(msg)
+        raise DarajaError(msg, **details)
 
 
 def _handle_access_token_response_errors(instance, response: Response) -> str:
     """Handle response errors after token request."""
+    details = _error_details(response)
     if response.status_code == 200:
         access_token = response.json()["access_token"]
         instance._access_token_expiration_time = (
@@ -166,15 +179,15 @@ def _handle_access_token_response_errors(instance, response: Response) -> str:
     elif response.status_code == 400:
         msg = "Failed to get access token. Invalid consumer key or consumer secret."  # noqa: E501
         LOGGER.error(msg)
-        raise ClientError(msg)
+        raise ClientError(msg, **details)
     elif 400 <= response.status_code < 500:
         msg = "Invalid client credentials."
-        raise ClientError(msg)
+        raise ClientError(msg, **details)
     else:
         # server errors have already been retried by this point
         msg = f"Failed to get access token. Status code: {response.status_code}"
         LOGGER.error(msg)
-        raise Exception(msg)
+        raise DarajaError(msg, **details)
 
 
 def _validate_phone_number(phone_number: str) -> None:

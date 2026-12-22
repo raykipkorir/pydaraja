@@ -14,6 +14,8 @@ Daraja API services offered by pydaraja are:
 More services will come soon.
 
 ## Installation
+Requires Python 3.10 or newer.
+
 ```
 pip install -U pydaraja
 ```
@@ -150,7 +152,20 @@ Access token requests and `query_stk_push` are tried up to 5 times with growing 
 `trigger_stk_push` sends the prompt request only once, because a resend could prompt the customer twice. If it fails with a server error or times out, the prompt may still have reached the customer, so don't trigger another one straight away.
 
 ### Errors
-These exceptions are in `pydaraja.exceptions`:
+Catch `DarajaError` to handle every error that pydaraja raises for a payment or status query. It has Daraja's HTTP status and error code, or `None` if there was no response, such as when a phone number is invalid.
+
+```python
+from pydaraja.exceptions import DarajaError
+
+try:
+    response = mpesa.trigger_stk_push(phone_number="+254700000000", amount=1)
+except DarajaError as error:
+    print(error, error.status_code, error.error_code)
+```
+
+Network problems, such as a timeout, raise exceptions from `requests` instead. Catch `requests.RequestException` for those.
+
+These more specific exceptions are also in `pydaraja.exceptions`, and are all types of `DarajaError`:
 
 | Exception | Raised when |
 |---|---|
@@ -164,7 +179,7 @@ These exceptions are in `pydaraja.exceptions`:
 | `InvalidCheckoutRequestIdError` | No transaction matches the checkout request ID |
 | `IdempotencyError` | The customer already has a transaction in progress |
 
-Any other error response, including server errors, raises a plain `Exception` with Daraja's error message and the status code.
+Any other error response, including server errors, raises `DarajaError` itself with Daraja's error message and the status code.
 
 ## Daraja API Environments
 Sandbox(Test environment) - https://sandbox.safaricom.co.ke

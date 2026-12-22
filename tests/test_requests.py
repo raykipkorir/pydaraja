@@ -7,10 +7,11 @@ from unittest.mock import patch
 import pytest
 from requests import Response
 
-from pydaraja import MpesaPaymentGateway
+from pydaraja import MpesaPaymentGateway, exceptions
 from pydaraja.constants import TransactionType
 from pydaraja.exceptions import (
     ClientError,
+    DarajaError,
     IdempotencyError,
     InvalidAccountReferenceError,
     InvalidCallbackUrlError,
@@ -90,7 +91,7 @@ def test_persistent_server_error_raises(http):
     mpesa = MpesaPaymentGateway(**CONFIG)
     http.post.return_value = make_response(503, "unavailable")
 
-    with pytest.raises(Exception, match="503"):
+    with pytest.raises(DarajaError, match="503"):
         mpesa.query_stk_push("ws_CO_1")
     assert http.post.call_count == 5
     assert http.sleep.call_count == 4
@@ -119,7 +120,7 @@ def test_token_request_is_retried(http):
 
 def test_persistent_token_server_error_raises(http):
     http.get.return_value = make_response(503, "unavailable")
-    with pytest.raises(Exception, match="Failed to get access token"):
+    with pytest.raises(DarajaError, match="Failed to get access token"):
         MpesaPaymentGateway(**CONFIG)
 
 
@@ -220,7 +221,7 @@ def test_unrecognised_bad_request_raises(http):
         },
     )
 
-    with pytest.raises(Exception, match="Invalid BusinessShortCode.*400"):
+    with pytest.raises(DarajaError, match="Invalid BusinessShortCode.*400"):
         mpesa.trigger_stk_push("0700000000", 1)
     assert http.post.call_count == 1
 
@@ -245,7 +246,52 @@ def test_stk_push_is_never_resent(http, status):
     mpesa = MpesaPaymentGateway(**CONFIG)
     http.post.return_value = make_response(status, "unavailable")
 
-    with pytest.raises(Exception, match=str(status)):
+    with pytest.raises(DarajaError, match=str(status)):
         mpesa.trigger_stk_push("0700000000", 1)
     assert http.post.call_count == 1
     http.sleep.assert_not_called()
+
+
+def test_every_exception_is_a_daraja_error():
+    errors = [e for e in vars(exceptions).values() if isinstance(e, type)]
+    assert len(errors) == 10
+    assert all(issubclass(error, DarajaError) for error in errors)
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "error_type"),
+    [
+        (400, {"errorCode": "400.002.02", "errorMessage": "Other"}, DarajaError),
+        (
+            400,
+            {"errorCode": "400.002.02", "errorMessage": "Bad Request - Invalid Amount"},
+            InvalidPaymentAmountError,
+        ),
+        (503, "<html>unavailable</html>", DarajaError),
+    ],
+)
+def test_errors_carry_the_status_and_error_code(http, status, body, error_type):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    http.post.return_value = make_response(status, body)
+
+    with pytest.raises(DarajaError) as caught:
+        mpesa.trigger_stk_push("0700000000", 1)
+
+    assert type(caught.value) is error_type
+    assert caught.value.status_code == status
+    expected = body["errorCode"] if isinstance(body, dict) else None
+    assert caught.value.error_code == expected
+
+
+def test_token_errors_carry_the_status(http):
+    http.get.return_value = make_response(401, "")
+    with pytest.raises(ClientError) as caught:
+        MpesaPaymentGateway(**CONFIG)
+    assert caught.value.status_code == 401
+
+
+def test_validation_errors_have_no_status(http):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    with pytest.raises(DarajaError) as caught:
+        mpesa.trigger_stk_push("123", 1)
+    assert caught.value.status_code is None
