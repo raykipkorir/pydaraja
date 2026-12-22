@@ -2,6 +2,7 @@
 
 import base64
 import logging
+import threading
 import time
 from datetime import datetime
 
@@ -9,8 +10,9 @@ import requests
 from requests import ConnectionError, Response
 
 from .constants import TOKEN_EXPIRY_MARGIN_SECONDS, TransactionType
-from .exceptions import InvalidUrlError
+from .exceptions import InvalidUrlError, MissingSettingError
 from .utils import (
+    _access_token_rejected,
     _format_phone_number,
     _handle_access_token_response_errors,
     _handle_common_response_errors,
@@ -26,6 +28,12 @@ LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.DEBUG)
 
 
+def _missing_setting_error(*names: str) -> MissingSettingError:
+    return MissingSettingError(
+        f"Create the gateway with {', '.join(names)} to make this call."
+    )
+
+
 class MpesaPaymentGateway:
     """Mpesa payment gateway."""
 
@@ -34,19 +42,36 @@ class MpesaPaymentGateway:
         consumer_key: str,
         consumer_secret: str,
         business_shortcode: str,
-        passkey: str,
-        api_host: str,
-        callback_url: str,
-        account_reference: str,
+        passkey: str | None = None,
+        api_host: str | None = None,
+        callback_url: str | None = None,
+        account_reference: str | None = None,
         transaction_type: TransactionType | str = TransactionType.PAYBILL,
         till_number: str | None = None,
+        initiator_name: str | None = None,
+        security_credential: str | None = None,
+        result_url: str | None = None,
+        queue_timeout_url: str | None = None,
     ) -> None:
         """Create a gateway.
 
+        Settings that a call needs but the gateway doesn't have raise
+        MissingSettingError when you make the call.
+
+        :param api_host: Daraja sandbox or production host. Always required
+        :param passkey: Needed for STK push and its status query
+        :param callback_url: Needed for STK push
+        :param account_reference: Default reference for STK push
         :param transaction_type: PAYBILL (default) or BUY_GOODS for till numbers
         :param till_number: Till that receives Buy Goods payments. Required for
             BUY_GOODS, where business_shortcode is the store/head office number
+        :param initiator_name: API user for transaction status, account balance and B2C
+        :param security_credential: The initiator's encrypted password
+        :param result_url: Where Daraja posts the initiator requests' results
+        :param queue_timeout_url: Where Daraja reports initiator requests that time out
         """
+        if not api_host:
+            raise ValueError("api_host is required.")
         self.transaction_type = TransactionType(transaction_type)
         if self.transaction_type is TransactionType.BUY_GOODS and not till_number:
             raise ValueError("till_number is required for Buy Goods payments.")
@@ -60,13 +85,28 @@ class MpesaPaymentGateway:
         self.passkey = passkey
         self.callback_url = callback_url
         self.account_reference = account_reference
+        self.initiator_name = initiator_name
+        self.security_credential = security_credential
+        self.result_url = result_url
+        self.queue_timeout_url = queue_timeout_url
         self._access_token_url = (
             f"{self.api_host}/oauth/v1/generate?grant_type=client_credentials"
         )
         self._stk_push_url = f"{self.api_host}/mpesa/stkpush/v1/processrequest"
         self._query_stk_push_url = f"{self.api_host}/mpesa/stkpushquery/v1/query"  # noqa: E501
         self._access_token_expiration_time = 0.0
+        self._access_token_lock = threading.Lock()
         self._access_token = self._get_access_token()
+
+    def __getstate__(self) -> dict:
+        # locks can't be pickled, and apps may keep gateways in a cache
+        state = self.__dict__.copy()
+        del state["_access_token_lock"]
+        return state
+
+    def __setstate__(self, state: dict) -> None:
+        self.__dict__.update(state)
+        self._access_token_lock = threading.Lock()
 
     @retry_policy()
     def _request_access_token(self) -> Response:
@@ -93,6 +133,21 @@ class MpesaPaymentGateway:
             >= self._access_token_expiration_time - TOKEN_EXPIRY_MARGIN_SECONDS
         )
 
+    def _renew_access_token(self, old_token: str) -> None:
+        """Replace old_token, unless another thread has already done it.
+
+        Daraja's docs say a new token cancels the previous one, so threads must not
+        each request their own.
+        """
+        with self._access_token_lock:
+            if self._access_token == old_token:
+                self._access_token = self._get_access_token()
+
+    def _require_settings(self, *names: str) -> None:
+        missing = [name for name in names if not getattr(self, name)]
+        if missing:
+            raise _missing_setting_error(*missing)
+
     def _send_request(self, *args, **kwargs) -> Response:
         return requests.post(*args, **kwargs, timeout=30)
 
@@ -103,13 +158,23 @@ class MpesaPaymentGateway:
         :param retry: Resend on server errors. Turn off for requests that must not
             happen twice, since a failed one may still have been processed
         """
-        kwargs["headers"] = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {self._access_token}",
-        }
         LOGGER.info(f"Mpesa API request: {kwargs['url']}")
         send = retry_policy()(self._send_request) if retry else self._send_request
-        response = send(*args, **kwargs)
+
+        def send_with_token(token: str) -> Response:
+            kwargs["headers"] = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+            }
+            return send(*args, **kwargs)
+
+        token = self._access_token
+        response = send_with_token(token)
+        if _access_token_rejected(response):
+            # Daraja didn't process the request, so it's safe to send it again
+            LOGGER.info("Access token was rejected. Getting a new one.")
+            self._renew_access_token(token)
+            response = send_with_token(self._access_token)
         _handle_common_response_errors(response)
         return response
 
@@ -118,7 +183,7 @@ class MpesaPaymentGateway:
 
         The same timestamp must be sent in the request payload.
         """
-        password_str = str(self.business_shortcode) + self.passkey + timestamp
+        password_str = f"{self.business_shortcode}{self.passkey}{timestamp}"
         password_bytes = password_str.encode("ascii")
         return base64.b64encode(password_bytes).decode("utf-8")
 
@@ -142,6 +207,9 @@ class MpesaPaymentGateway:
         _validate_amount(amount)
         if account_reference is None:
             account_reference = self.account_reference
+        if account_reference is None:
+            raise _missing_setting_error("account_reference")
+        self._require_settings("passkey", "callback_url")
         _validate_account_reference(account_reference)
         if transaction_description is None:
             transaction_description = (
@@ -173,6 +241,7 @@ class MpesaPaymentGateway:
 
         :param checkout_request_id: Acquired from the result of successful STK push payment # noqa: E501
         """
+        self._require_settings("passkey")
         headers = {}
         timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
         payload = {

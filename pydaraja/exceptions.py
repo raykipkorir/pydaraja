@@ -54,3 +54,7 @@ class InvalidCheckoutRequestIdError(DarajaError):
 
 class InvalidAccountReferenceError(DarajaError):
     pass
+
+
+class MissingSettingError(DarajaError):
+    """The gateway was created without a setting that the call needs."""

@@ -10,8 +10,11 @@ from requests import Response
 
 from .constants import (
     CLIENT_ERROR_CODES,
+    DUPLICATE_REQUEST_ERROR_CODE,
     IDEMPOTENCY_ERROR_CODES,
+    INVALID_TOKEN_ERROR_CODES,
     MAX_ACCOUNT_REFERENCE_LENGTH,
+    URLS_REGISTERED_MESSAGE,
     DarajaErrorMessages,
 )
 from .exceptions import (
@@ -34,13 +37,15 @@ RETRY_STATUS_CODES = (500, 502, 503, 504)
 
 
 def authorize(func):
-    """Refresh the access token before the call if it has expired."""
+    """Renew the access token before the call if it has expired."""
 
     @wraps(func)
     def wrapper(*args, **kwargs):
         self = args[0]
+        # read before the check, so a renewal by another thread is noticed
+        token = self._access_token
         if self._access_token_expired():
-            self._access_token = self._get_access_token()
+            self._renew_access_token(token)
         response = func(*args, **kwargs)
         return response
 
@@ -68,9 +73,21 @@ def _response_data(response: Response) -> dict:
 
 
 def _should_retry(response: Response) -> bool:
+    if response.status_code not in RETRY_STATUS_CODES:
+        return False
+    data = _response_data(response)
+    if data.get("errorCode") in (
+        *IDEMPOTENCY_ERROR_CODES,
+        DUPLICATE_REQUEST_ERROR_CODE,
+    ):
+        return False
+    return URLS_REGISTERED_MESSAGE not in str(data.get("errorMessage")).lower()
+
+
+def _access_token_rejected(response: Response) -> bool:
     return (
-        response.status_code in RETRY_STATUS_CODES
-        and _response_data(response).get("errorCode") not in IDEMPOTENCY_ERROR_CODES
+        response.status_code >= 400
+        and _response_data(response).get("errorCode") in INVALID_TOKEN_ERROR_CODES
     )
 
 

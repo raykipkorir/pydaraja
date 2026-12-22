@@ -146,7 +146,7 @@ checkout_request_id = response.json()["CheckoutRequestID"]  # save with the orde
 - Match callbacks to orders by `CheckoutRequestID`. Don't rely on the tenant ID in the URL alone, because anyone can call that URL.
 
 ### Access tokens and retries
-The gateway gets an access token when you create it and renews it shortly before it expires, so you can keep one instance for the life of your app.
+The gateway gets an access token when you create it and renews it shortly before it expires, so you can keep one instance for the life of your app. If Daraja rejects the token early, the gateway gets a new one and sends the request again once. One instance can be shared between threads.
 
 Access token requests and `query_stk_push` are tried up to 5 times with growing delays if they fail with a 500, 502, 503 or 504, except for errors that a retry can't fix, such as wrong credentials. A call can therefore take a while to return when Daraja is having problems.
 
@@ -179,8 +179,40 @@ These more specific exceptions are also in `pydaraja.exceptions`, and are all ty
 | `InvalidCallbackUrlError` | Daraja rejects the callback URL |
 | `InvalidCheckoutRequestIdError` | No transaction matches the checkout request ID |
 | `IdempotencyError` | The customer already has a transaction in progress |
+| `MissingSettingError` | The gateway was created without a setting that the call needs, such as `passkey` |
 
 Any other error response, including server errors, raises `DarajaError` itself with Daraja's error message and the status code.
+
+### Initiator settings and results
+Daraja's transaction status, account balance and B2C APIs are made on behalf of an API user, called an initiator, and send their results to your app later. pydaraja doesn't offer these services yet, but the parts they share are ready.
+
+**Settings.** The gateway accepts `initiator_name`, `security_credential`, `result_url` and `queue_timeout_url`. Only `api_host`, the consumer key and secret, and the shortcode are needed to create a gateway. Anything else that a call needs is checked when you make the call.
+
+**Security credential.** This is the initiator's password, encrypted with M-PESA's certificate from the Daraja portal. The portal can create it for you, or you can use the optional `security` extra:
+
+```
+pip install -U "pydaraja[security]"
+```
+
+```python
+from pydaraja.security import encrypt_initiator_password
+
+security_credential = encrypt_initiator_password("initiator_password", "certificate.cer")
+```
+
+**Results.** `parse_result` reads the JSON that Daraja posts to your result URL:
+
+```python
+from pydaraja.results import parse_result
+
+result = parse_result(payload)
+if result.succeeded:
+    print(result.transaction_id, result.parameters["Amount"])
+else:
+    print(result.result_code, result.result_description)
+```
+
+Daraja sometimes sends the same parameter twice, such as `DebitPartyName`. Those have a list of values.
 
 ## Daraja API Environments
 Sandbox(Test environment) - https://sandbox.safaricom.co.ke

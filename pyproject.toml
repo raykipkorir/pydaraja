@@ -35,7 +35,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+security = [
+    "cryptography>=42"
+]
+
 dev = [
+    "cryptography>=42",
     "pre-commit>=3.7.0",
     "coverage~=7.6.0",
     "pytest~=9.2.0",

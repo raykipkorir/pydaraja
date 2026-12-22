@@ -4,6 +4,11 @@ from enum import Enum
 
 IDEMPOTENCY_ERROR_CODES = ("500.001.1001", "500.003.02")
 CLIENT_ERROR_CODES = ("500.001.1001",)
+DUPLICATE_REQUEST_ERROR_CODE = "500.002.1001"
+# shares its error code with genuine server errors, so it needs the message
+URLS_REGISTERED_MESSAGE = "urls are already registered"
+# each API has its own code for a rejected access token
+INVALID_TOKEN_ERROR_CODES = ("400.003.01", "401.002.01", "404.001.03")
 # refresh the token slightly early so it can't expire while a request is in flight
 TOKEN_EXPIRY_MARGIN_SECONDS = 60
 MAX_ACCOUNT_REFERENCE_LENGTH = 12
