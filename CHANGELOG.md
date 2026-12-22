@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [v1.0.0](https://github.com/raykipkorir/pydaraja/releases/tag/v1.0.0) - 2026-01-25
+
+<small>[Compare with v0.3.7](https://github.com/raykipkorir/pydaraja/compare/v0.3.7...v1.0.0)</small>
+
+### Breaking changes
+
+- Require Python 3.12 or later.
+- Rename the gateway's `endpoint` argument to `api_host`.
+- Set `callback_url` and `account_reference` on the gateway instead of in `trigger_stk_push`.
+- Rename `transaction_desc` to `transaction_description` in `trigger_stk_push`.
+
 ## [v0.3.7](https://github.com/raykipkorir/pydaraja/releases/tag/v0.3.7) - 2025-06-08
 
 <small>[Compare with v0.3.6](https://github.com/raykipkorir/pydaraja/compare/v0.3.6...v0.3.7)</small>
