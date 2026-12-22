@@ -66,6 +66,8 @@ print(response.json())
  }
 ```
 
+Phone numbers can start with `+254`, `254` or `0`, or have no prefix, such as `712345678`.
+
 ### Account reference per payment
 The gateway's `account_reference` is used by default. Pass one to `trigger_stk_push` to identify a single payment, such as an order number.
 Daraja allows at most 12 characters; longer values raise `InvalidAccountReferenceError`.
