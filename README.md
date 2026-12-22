@@ -90,6 +90,58 @@ mpesa = MpesaPaymentGateway(
 )
 ```
 
+### Multiple tenants
+Each gateway instance collects payments for one business. If your app serves several businesses, create one instance per tenant with that tenant's own details. The money goes straight from the customer to the tenant's PayBill or till, so your app never holds it.
+
+Each tenant has to complete Go Live on the Daraja portal for their shortcode, then give you these details:
+
+| Detail | Notes |
+|---|---|
+| Consumer key and secret | From the tenant's production app on Daraja |
+| Business shortcode | The PayBill number, or the store/head office number for a till |
+| Passkey | Sent by email after Go Live |
+| Till number | Tills only |
+
+```python
+from pydaraja import MpesaPaymentGateway
+from pydaraja.constants import TransactionType
+
+gateways = {}
+
+
+def get_gateway(tenant):
+    """Return the tenant's gateway, creating it the first time."""
+    if tenant.id not in gateways:
+        gateways[tenant.id] = MpesaPaymentGateway(
+            api_host="https://api.safaricom.co.ke",
+            consumer_key=tenant.consumer_key,
+            consumer_secret=tenant.consumer_secret,
+            business_shortcode=tenant.shortcode,
+            passkey=tenant.passkey,
+            callback_url=f"https://yourapp.com/mpesa/callback/{tenant.id}",
+            account_reference=tenant.short_name,  # max 12 characters
+            transaction_type=(
+                TransactionType.BUY_GOODS
+                if tenant.till_number
+                else TransactionType.PAYBILL
+            ),
+            till_number=tenant.till_number or None,
+        )
+    return gateways[tenant.id]
+
+
+# order is a record in your own database
+response = get_gateway(order.tenant).trigger_stk_push(
+    phone_number="+254700000000", amount=order.total, account_reference=order.number
+)
+checkout_request_id = response.json()["CheckoutRequestID"]  # save with the order
+```
+
+- Reuse each tenant's instance, since creating one requests a new access token. Remove it from `gateways` when the tenant changes their details.
+- Look up the tenant from the order in your database, not from a value sent by the browser. If a tenant's setup is incomplete, show an error rather than using another tenant's details.
+- Encrypt consumer secrets and passkeys in your database.
+- Match callbacks to orders by `CheckoutRequestID`. Don't rely on the tenant ID in the URL alone, because anyone can call that URL.
+
 ### Access tokens and retries
 The gateway gets an access token when you create it and renews it shortly before it expires, so you can keep one instance for the life of your app.
 
