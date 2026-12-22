@@ -8,10 +8,16 @@ from functools import wraps
 
 from requests import Response
 
-from .constants import CLIENT_ERROR_CODES, IDEMPOTENCY_ERROR_CODES, DarajaErrorMessages
+from .constants import (
+    CLIENT_ERROR_CODES,
+    IDEMPOTENCY_ERROR_CODES,
+    MAX_ACCOUNT_REFERENCE_LENGTH,
+    DarajaErrorMessages,
+)
 from .exceptions import (
     ClientError,
     IdempotencyError,
+    InvalidAccountReferenceError,
     InvalidCallbackUrlError,
     InvalidCheckoutRequestIdError,
     InvalidCredentialsError,
@@ -187,6 +193,14 @@ def _format_phone_number(phone_number: str) -> str:
         return phone_number.replace("0", "254", 1)
 
     return phone_number
+
+
+def _validate_account_reference(account_reference: str) -> None:
+    """Validate account reference."""
+    if not 1 <= len(account_reference) <= MAX_ACCOUNT_REFERENCE_LENGTH:
+        raise InvalidAccountReferenceError(
+            f"Account reference must be 1 to {MAX_ACCOUNT_REFERENCE_LENGTH} characters"
+        )
 
 
 def _validate_amount(amount: int | float) -> None:

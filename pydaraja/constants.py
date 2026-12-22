@@ -6,6 +6,7 @@ IDEMPOTENCY_ERROR_CODES = ("500.001.1001", "500.003.02")
 CLIENT_ERROR_CODES = ("500.001.1001",)
 # refresh the token slightly early so it can't expire while a request is in flight
 TOKEN_EXPIRY_MARGIN_SECONDS = 60
+MAX_ACCOUNT_REFERENCE_LENGTH = 12
 
 
 class TransactionType(Enum):

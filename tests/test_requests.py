@@ -9,7 +9,11 @@ from requests import Response
 
 from pydaraja import MpesaPaymentGateway
 from pydaraja.constants import TransactionType
-from pydaraja.exceptions import ClientError, IdempotencyError
+from pydaraja.exceptions import (
+    ClientError,
+    IdempotencyError,
+    InvalidAccountReferenceError,
+)
 
 CONFIG = {
     "api_host": "https://daraja.test",
@@ -183,3 +187,21 @@ def test_account_reference_can_be_set_per_payment(http):
 
     mpesa.trigger_stk_push("0700000000", 1)
     assert http.post.call_args.kwargs["json"]["AccountReference"] == "SAF"
+
+
+def test_account_reference_of_12_characters_is_accepted(http):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    mpesa.trigger_stk_push("0700000000", 1, account_reference="A" * 12)
+    assert http.post.call_args.kwargs["json"]["AccountReference"] == "A" * 12
+
+
+@pytest.mark.parametrize("reference", ["", "A" * 13])
+def test_invalid_account_reference_is_rejected_before_sending(http, reference):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    with pytest.raises(InvalidAccountReferenceError):
+        mpesa.trigger_stk_push("0700000000", 1, account_reference=reference)
+
+    mpesa.account_reference = reference
+    with pytest.raises(InvalidAccountReferenceError):
+        mpesa.trigger_stk_push("0700000000", 1)
+    http.post.assert_not_called()

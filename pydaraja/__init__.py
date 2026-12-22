@@ -14,6 +14,7 @@ from .utils import (
     _format_phone_number,
     _handle_access_token_response_errors,
     _handle_common_response_errors,
+    _validate_account_reference,
     _validate_amount,
     _validate_phone_number,
     authorize,
@@ -129,11 +130,14 @@ class MpesaPaymentGateway:
         :param amount: Amount to be sent. Must be greater than 0
         :param transaction_description: Short description of the payment
         :param account_reference: What this payment is for, e.g. an order number.
-            Defaults to the gateway's account_reference
+            At most 12 characters. Defaults to the gateway's account_reference
         """
         _validate_phone_number(phone_number)
         phone_number = _format_phone_number(phone_number)
         _validate_amount(amount)
+        if account_reference is None:
+            account_reference = self.account_reference
+        _validate_account_reference(account_reference)
         if transaction_description is None:
             transaction_description = (
                 f"Business shortcode {self.business_shortcode} transaction"
@@ -150,7 +154,7 @@ class MpesaPaymentGateway:
             "PartyB": self.till_number or self.business_shortcode,
             "PhoneNumber": phone_number,
             "CallBackURL": self.callback_url,
-            "AccountReference": account_reference or self.account_reference,
+            "AccountReference": account_reference,
             "TransactionDesc": transaction_description,
         }
         return self._make_request(url=self._stk_push_url, headers=headers, json=payload)  # noqa: E501
