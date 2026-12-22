@@ -30,6 +30,9 @@ git branch feature/issue-4/add-pagination
 git branch bugfix/issue-8/<description>
 ```
 
+## Tests
+Run `make test`. It fails if any code in `pydaraja` isn't covered by a test, so add tests with your change.
+
 ## Releases
 The package version comes from the git tag, so there is no version number to edit. Maintainers release with a script, which needs the [GitHub CLI](https://cli.github.com):
 

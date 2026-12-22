@@ -68,3 +68,7 @@ jobs:
       - name: Test with pytest
         run: |
           tox -e test
+      - name: Show the coverage report on the run page
+        if: ${{ !cancelled() }}
+        run: |
+          .tox/test/bin/coverage report --format=markdown --fail-under=0 >> "$GITHUB_STEP_SUMMARY"
