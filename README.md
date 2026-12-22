@@ -3,15 +3,11 @@
 [![Wheel Status](https://img.shields.io/badge/wheel-yes-green.svg)](https://pypi.python.org/pypi/pydaraja/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 ## Description
-This Python wrapper allows developers to seamlessly interact with the MPESA's Daraja API and manage payment requests within their Python applications.
+A Python client for M-PESA's Daraja API that renews access tokens, retries only what is safe to resend, supports multiple tenants, and raises clear errors.
 
- It streamlines and abstracts the complexity of integrating with the MPESA's Daraja API, providing developers with a convenient and efficient means of handling payment transactions
-
-Daraja API services offered by pydaraja are:
-- Lipa na M-PESA online API also known as M-PESA express (STK Push/NI push)
-- STK push query API -> Used to check the status of Lipa na Mpesa online payment
-
-More services will come soon.
+It supports these Daraja services:
+- **STK push** (Lipa na M-PESA Online, also called M-PESA Express): prompt a customer to pay from their phone, to a PayBill or till number
+- **STK push query**: check the status of that payment
 
 ## Installation
 Requires Python 3.10 or newer.
