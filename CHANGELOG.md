@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [v2.1.1](https://github.com/raykipkorir/pydaraja/releases/tag/v2.1.1) - 2026-12-22
+
+<small>[Compare with v2.1.0](https://github.com/raykipkorir/pydaraja/compare/v2.1.0...v2.1.1)</small>
+
+### Bug Fixes
+
+- add the country code to phone numbers without a prefix ([28139c4](https://github.com/raykipkorir/pydaraja/commit/28139c4d14bfe35701b64a2ad8b83f7fcdea75d5))
+
+### Docs
+
+- use shields.io for the PyPI version badge ([f5c6f03](https://github.com/raykipkorir/pydaraja/commit/f5c6f03e7fa76684a834fc9ab1c5f2ad6ac05f9b))
+- tighten the README intro ([67aa2aa](https://github.com/raykipkorir/pydaraja/commit/67aa2aaf54cd6554077e253e0d3c90fff2040d3e))
+
+### Tests
+
+- require 100% coverage and add README badges ([847cad1](https://github.com/raykipkorir/pydaraja/commit/847cad10f529456f8a51123e1e72bdde5c3fc18e))
+
 ## [v2.1.0](https://github.com/raykipkorir/pydaraja/releases/tag/v2.1.0) - 2026-12-22
 
 <small>[Compare with v2.0.0](https://github.com/raykipkorir/pydaraja/compare/v2.0.0...v2.1.0)</small>
