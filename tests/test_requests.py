@@ -1,11 +1,9 @@
 """Token refresh, retry and payload tests."""
 
 import base64
-import json
 from unittest.mock import patch
 
 import pytest
-from requests import Response
 
 from pydaraja import MpesaPaymentGateway, exceptions
 from pydaraja.constants import (
@@ -25,42 +23,7 @@ from pydaraja.exceptions import (
     InvalidPhoneNumberError,
 )
 
-CONFIG = {
-    "api_host": "https://daraja.test",
-    "consumer_key": "key",
-    "consumer_secret": "secret",
-    "business_shortcode": "174379",
-    "passkey": "passkey",
-    "callback_url": "https://callback.test",
-    "account_reference": "SAF",
-}
-OK = {"ResponseCode": "0"}
-
-
-def make_response(status=200, body=OK):
-    response = Response()
-    response.status_code = status
-    content = body if isinstance(body, str) else json.dumps(body)
-    response._content = content.encode()
-    return response
-
-
-def token(value="token-1"):
-    return make_response(body={"access_token": value, "expires_in": "3599"})
-
-
-@pytest.fixture
-def http():
-    """Mock HTTP calls and sleeping, with a clock that tests can move."""
-    with (
-        patch("pydaraja.requests.get", return_value=token()) as get,
-        patch("pydaraja.requests.post", return_value=make_response()) as post,
-        patch("time.sleep") as sleep,
-        patch("time.time", return_value=1000.0) as clock,
-    ):
-        yield type(
-            "Http", (), {"get": get, "post": post, "sleep": sleep, "clock": clock}
-        )
+from .conftest import CONFIG, make_response, token
 
 
 def test_token_is_reused_until_it_nears_expiry(http):
@@ -268,7 +231,7 @@ def test_stk_push_is_never_resent(http, status):
 
 def test_every_exception_is_a_daraja_error():
     errors = [e for e in vars(exceptions).values() if isinstance(e, type)]
-    assert len(errors) == 10
+    assert len(errors) == 11
     assert all(issubclass(error, DarajaError) for error in errors)
 
 
