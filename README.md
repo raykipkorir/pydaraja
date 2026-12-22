@@ -11,6 +11,7 @@ A Python client for M-PESA's Daraja API that renews access tokens, retries only 
 It supports these Daraja services:
 - **STK push** (Lipa na M-PESA Online, also called M-PESA Express): prompt a customer to pay from their phone, to a PayBill or till number
 - **STK push query**: check the status of that payment
+- **Transaction status**: find out what happened to any M-PESA transaction on your shortcode
 
 ## Installation
 Requires Python 3.10 or newer.
@@ -152,12 +153,12 @@ checkout_request_id = response.checkout_request_id  # save with the order
 ### Access tokens and retries
 The gateway gets an access token when you create it and renews it shortly before it expires, so you can keep one instance for the life of your app. If Daraja rejects the token early, the gateway gets a new one and sends the request again once. One instance can be shared between threads.
 
-Access token requests and `query_stk_push` are tried up to 5 times with growing delays if they fail with a 500, 502, 503 or 504, except for errors that a retry can't fix, such as wrong credentials. A call can therefore take a while to return when Daraja is having problems.
+Access token requests, `query_stk_push` and `transaction_status` are tried up to 5 times with growing delays if they fail with a 500, 502, 503 or 504, except for errors that a retry can't fix, such as wrong credentials. A call can therefore take a while to return when Daraja is having problems.
 
 `trigger_stk_push` sends the prompt request only once, because a resend could prompt the customer twice. If it fails with a server error or times out, the prompt may still have reached the customer, so don't trigger another one straight away.
 
 ### Errors
-Catch `DarajaError` to handle every error that pydaraja raises for a payment or status query. It has Daraja's HTTP status and error code, or `None` if there was no response, such as when a phone number is invalid.
+Catch `DarajaError` to handle every error that pydaraja raises when you make a call. It has Daraja's HTTP status and error code, or `None` if there was no response, such as when a phone number is invalid.
 
 ```python
 from pydaraja.exceptions import DarajaError
@@ -187,8 +188,49 @@ These more specific exceptions are also in `pydaraja.exceptions`, and are all ty
 
 Any other error response, including server errors, raises `DarajaError` itself with Daraja's error message and the status code.
 
+### Transaction status
+Use this to find out what happened to a transaction when its callback never arrived. It works for any M-PESA transaction on your shortcode, while `query_stk_push` only covers STK push.
+
+It needs the [initiator settings](#initiator-settings-and-results) below, with the Transaction Status query ORG API role on the initiator.
+
+```python
+mpesa = MpesaPaymentGateway(
+    api_host="https://sandbox.safaricom.co.ke",
+    consumer_key="consumer_key",
+    consumer_secret="consumer_secret",
+    business_shortcode="business_shortcode",
+    initiator_name="initiator_name",
+    security_credential="security_credential",
+    result_url="https://yourapp.com/mpesa/result",
+    queue_timeout_url="https://yourapp.com/mpesa/timeout",
+)
+
+# transaction_id is the M-PESA receipt number
+response = mpesa.transaction_status(transaction_id="NEF61H8J60")
+print(response.originator_conversation_id)  # save it to match the result
+```
+
+If you have no receipt number, pass `original_conversation_id` instead. This is the originator conversation ID of the request that made the transaction, such as a B2C payment.
+
+The response only means that Daraja accepted the request. It posts the answer to your `result_url`:
+
+```python
+from pydaraja.results import parse_result
+
+result = parse_result(payload)  # the JSON that Daraja posted
+if result.succeeded:
+    print(result.parameters["TransactionStatus"])  # Completed
+    print(result.parameters["ReceiptNo"], result.parameters["Amount"])
+else:
+    print(result.result_code, result.result_description)
+```
+
+- `result.succeeded` means that the lookup worked, **not** that the payment did. Check `TransactionStatus` for that. Final statuses are `Completed`, `Cancelled`, `Declined` and `Expired`.
+- Match results to requests by `result.originator_conversation_id`, and ignore any you didn't ask for, because anyone can call your result URL.
+- `remarks` and `occasion` are optional comments of at most 100 characters each.
+
 ### Initiator settings and results
-Daraja's transaction status, account balance and B2C APIs are made on behalf of an API user, called an initiator, and send their results to your app later. pydaraja doesn't offer these services yet, but the parts they share are ready.
+Transaction status requests are made on behalf of an API user, called an initiator, and Daraja sends their results to your app later. Daraja's account balance and B2C APIs work the same way, but pydaraja doesn't offer them yet.
 
 **Settings.** The gateway accepts `initiator_name`, `security_credential`, `result_url` and `queue_timeout_url`. Only `api_host`, the consumer key and secret, and the shortcode are needed to create a gateway. Anything else that a call needs is checked when you make the call.
 
@@ -204,17 +246,18 @@ from pydaraja.security import encrypt_initiator_password
 security_credential = encrypt_initiator_password("initiator_password", "certificate.cer")
 ```
 
+The initiator's password is valid for 90 days. Create a new security credential each time it changes.
+
 **Results.** `parse_result` reads the JSON that Daraja posts to your result URL:
 
-```python
-from pydaraja.results import parse_result
-
-result = parse_result(payload)
-if result.succeeded:
-    print(result.transaction_id, result.parameters["Amount"])
-else:
-    print(result.result_code, result.result_description)
-```
+| Attribute | Contents |
+|---|---|
+| `succeeded` | `True` if `result_code` is `"0"` |
+| `result_code`, `result_description` | Outcome of the request |
+| `originator_conversation_id`, `conversation_id` | The same IDs as in the response to your request |
+| `transaction_id` | M-PESA's ID for the request |
+| `parameters` | The details you asked for, by Daraja's names |
+| `reference_data` | Extra data sent with the request, such as `Occasion` |
 
 Daraja sometimes sends the same parameter twice, such as `DebitPartyName`. Those have a list of values.
 

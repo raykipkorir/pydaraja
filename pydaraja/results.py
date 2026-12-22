@@ -9,8 +9,8 @@ from .exceptions import DarajaError
 from .utils import _response_data
 
 
-class _StkResponse(Response):
-    """Fields that STK push and its status query share.
+class _DarajaResponse(Response):
+    """Fields that every response has.
 
     Still a requests.Response, so json() and status_code work as usual.
     """
@@ -32,6 +32,19 @@ class _StkResponse(Response):
         return value
 
     @property
+    def response_code(self) -> str | None:
+        """Whether Daraja accepted the request: "0" if it did."""
+        return self._optional("ResponseCode")
+
+    @property
+    def response_description(self) -> str | None:
+        return self._optional("ResponseDescription")
+
+
+class _StkResponse(_DarajaResponse):
+    """Fields that STK push and its status query share."""
+
+    @property
     def checkout_request_id(self) -> str:
         """Identifies the payment in callbacks and status queries.
 
@@ -42,15 +55,6 @@ class _StkResponse(Response):
     @property
     def merchant_request_id(self) -> str | None:
         return self._optional("MerchantRequestID")
-
-    @property
-    def response_code(self) -> str | None:
-        """Whether Daraja accepted the request: "0" if it did."""
-        return self._optional("ResponseCode")
-
-    @property
-    def response_description(self) -> str | None:
-        return self._optional("ResponseDescription")
 
 
 class StkPushResponse(_StkResponse):
@@ -83,6 +87,22 @@ class StkPushStatus(_StkResponse):
         :raises DarajaError: If Daraja didn't send a result code
         """
         return self.result_code == "0"
+
+
+class InitiatorResponse(_DarajaResponse):
+    """Daraja's reply to a request whose result it posts to your result URL later."""
+
+    @property
+    def originator_conversation_id(self) -> str:
+        """Identifies the request. The result has the same ID.
+
+        :raises DarajaError: If Daraja didn't send one
+        """
+        return self._required("OriginatorConversationID")
+
+    @property
+    def conversation_id(self) -> str | None:
+        return self._optional("ConversationID")
 
 
 @dataclass(frozen=True)

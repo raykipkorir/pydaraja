@@ -9,9 +9,13 @@ from datetime import datetime
 import requests
 from requests import ConnectionError, Response
 
-from .constants import TOKEN_EXPIRY_MARGIN_SECONDS, TransactionType
-from .exceptions import InvalidUrlError, MissingSettingError
-from .results import StkPushResponse, StkPushStatus
+from .constants import (
+    SHORTCODE_IDENTIFIER_TYPE,
+    TOKEN_EXPIRY_MARGIN_SECONDS,
+    TransactionType,
+)
+from .exceptions import DarajaError, InvalidUrlError, MissingSettingError
+from .results import InitiatorResponse, StkPushResponse, StkPushStatus
 from .utils import (
     _access_token_rejected,
     _format_phone_number,
@@ -19,6 +23,7 @@ from .utils import (
     _handle_common_response_errors,
     _validate_account_reference,
     _validate_amount,
+    _validate_comment,
     _validate_phone_number,
     authorize,
     retry_policy,
@@ -95,6 +100,9 @@ class MpesaPaymentGateway:
         )
         self._stk_push_url = f"{self.api_host}/mpesa/stkpush/v1/processrequest"
         self._query_stk_push_url = f"{self.api_host}/mpesa/stkpushquery/v1/query"  # noqa: E501
+        self._transaction_status_url = (
+            f"{self.api_host}/mpesa/transactionstatus/v1/query"
+        )
         self._access_token_expiration_time = 0.0
         self._access_token_lock = threading.Lock()
         self._access_token = self._get_access_token()
@@ -256,3 +264,47 @@ class MpesaPaymentGateway:
             url=self._query_stk_push_url, headers=headers, json=payload
         )
         return StkPushStatus(response)
+
+    def transaction_status(
+        self,
+        transaction_id: str | None = None,
+        original_conversation_id: str | None = None,
+        remarks: str = "OK",
+        occasion: str | None = None,
+    ) -> InitiatorResponse:
+        """Ask what happened to an M-PESA transaction.
+
+        Daraja posts the answer to the gateway's result_url. Read it with
+        pydaraja.results.parse_result. Pass at least one of the two IDs.
+
+        :param transaction_id: M-PESA receipt number
+        :param original_conversation_id: Originator conversation ID of the request
+            that made the transaction, for when there is no receipt number
+        :param remarks: Comment sent with the request. At most 100 characters
+        :param occasion: Optional extra comment. At most 100 characters
+        """
+        if not transaction_id and not original_conversation_id:
+            raise DarajaError("Provide transaction_id or original_conversation_id.")
+        _validate_comment("remarks", remarks)
+        _validate_comment("occasion", occasion or "")
+        self._require_settings(
+            "initiator_name", "security_credential", "result_url", "queue_timeout_url"
+        )
+        payload = {
+            "Initiator": self.initiator_name,
+            "SecurityCredential": self.security_credential,
+            "CommandID": "TransactionStatusQuery",
+            "PartyA": self.business_shortcode,
+            "IdentifierType": SHORTCODE_IDENTIFIER_TYPE,
+            "ResultURL": self.result_url,
+            "QueueTimeOutURL": self.queue_timeout_url,
+            "Remarks": remarks,
+        }
+        optional = {
+            "TransactionID": transaction_id,
+            "OriginalConversationID": original_conversation_id,
+            "Occasion": occasion,
+        }
+        payload.update({name: value for name, value in optional.items() if value})
+        response = self._make_request(url=self._transaction_status_url, json=payload)
+        return InitiatorResponse(response)

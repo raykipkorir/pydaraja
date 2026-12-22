@@ -14,6 +14,7 @@ from .constants import (
     IDEMPOTENCY_ERROR_CODES,
     INVALID_TOKEN_ERROR_CODES,
     MAX_ACCOUNT_REFERENCE_LENGTH,
+    MAX_COMMENT_LENGTH,
     URLS_REGISTERED_MESSAGE,
     DarajaErrorMessages,
 )
@@ -226,6 +227,12 @@ def _validate_account_reference(account_reference: str) -> None:
         raise InvalidAccountReferenceError(
             f"Account reference must be 1 to {MAX_ACCOUNT_REFERENCE_LENGTH} characters"
         )
+
+
+def _validate_comment(name: str, comment: str) -> None:
+    """Validate the remarks or occasion of an initiator request."""
+    if len(comment) > MAX_COMMENT_LENGTH:
+        raise DarajaError(f"{name} must be at most {MAX_COMMENT_LENGTH} characters.")
 
 
 def _validate_amount(amount: int | float) -> None:
