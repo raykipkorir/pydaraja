@@ -36,17 +36,16 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "pre-commit~=3.7.0",
-    "black~=23.3.0",
+    "pre-commit>=3.7.0",
     "coverage~=7.6.0",
     "pytest~=9.2.0",
     "ruff~=0.11.12",
-    "pyright==1.1.401",
+    "pyright==1.1.414",
 ]
 
 ci = [
-  "tox==4.34.1",
-  "tox-uv==1.29.0"
+  "tox>=4.34.1",
+  "tox-uv>=1.29.0"
 ]
 
 [project.urls]
