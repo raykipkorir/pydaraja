@@ -124,7 +124,7 @@ def _handle_common_response_errors(response: Response):
         raise InvalidCallbackUrlError(msg)
 
     # handle idempotency errors and any other error
-    if response.status_code > 400:
+    if response.status_code >= 400:
         LOGGER.debug(f"{data}, Status code: {response.status_code}")
         if (
             data.get("errorCode") in IDEMPOTENCY_ERROR_CODES

@@ -13,6 +13,9 @@ from pydaraja.exceptions import (
     ClientError,
     IdempotencyError,
     InvalidAccountReferenceError,
+    InvalidCallbackUrlError,
+    InvalidPaymentAmountError,
+    InvalidPhoneNumberError,
 )
 
 CONFIG = {
@@ -205,3 +208,33 @@ def test_invalid_account_reference_is_rejected_before_sending(http, reference):
     with pytest.raises(InvalidAccountReferenceError):
         mpesa.trigger_stk_push("0700000000", 1)
     http.post.assert_not_called()
+
+
+def test_unrecognised_bad_request_raises(http):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    http.post.return_value = make_response(
+        400,
+        {
+            "errorCode": "400.002.02",
+            "errorMessage": "Bad Request - Invalid BusinessShortCode",
+        },
+    )
+
+    with pytest.raises(Exception, match="Invalid BusinessShortCode.*400"):
+        mpesa.trigger_stk_push("0700000000", 1)
+    assert http.post.call_count == 1
+
+
+@pytest.mark.parametrize(
+    ("message", "error"),
+    [
+        ("Bad Request - Invalid Amount", InvalidPaymentAmountError),
+        ("Bad Request - Invalid PhoneNumber", InvalidPhoneNumberError),
+        ("Bad Request - Invalid CallBackURL", InvalidCallbackUrlError),
+    ],
+)
+def test_recognised_bad_requests_keep_their_own_exception(http, message, error):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    http.post.return_value = make_response(400, {"errorMessage": message})
+    with pytest.raises(error):
+        mpesa.trigger_stk_push("0700000000", 1)

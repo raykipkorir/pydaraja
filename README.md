@@ -110,7 +110,7 @@ These exceptions are in `pydaraja.exceptions`:
 | `InvalidCheckoutRequestIdError` | No transaction matches the checkout request ID |
 | `IdempotencyError` | The customer already has a transaction in progress |
 
-Other errors with a status above 400, including server errors that persist after the retries, raise a plain `Exception`. Other 400 responses are returned, so check the `ResponseCode` as well.
+Any other error response, including server errors that persist after the retries, raises a plain `Exception` with Daraja's error message and the status code.
 
 ## Daraja API Environments
 Sandbox(Test environment) - https://sandbox.safaricom.co.ke
