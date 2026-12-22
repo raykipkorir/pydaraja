@@ -173,3 +173,13 @@ def test_buy_goods_pays_the_till(http):
 def test_till_number_must_match_transaction_type(http, options):
     with pytest.raises(ValueError, match="till_number"):
         MpesaPaymentGateway(**CONFIG, **options)
+
+
+def test_account_reference_can_be_set_per_payment(http):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+
+    mpesa.trigger_stk_push("0700000000", 1, account_reference="ORDER1042")
+    assert http.post.call_args.kwargs["json"]["AccountReference"] == "ORDER1042"
+
+    mpesa.trigger_stk_push("0700000000", 1)
+    assert http.post.call_args.kwargs["json"]["AccountReference"] == "SAF"
