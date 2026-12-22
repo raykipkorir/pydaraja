@@ -1,4 +1,4 @@
-# Opens one pull request a month if any GitHub Actions are out of date.
+# Checks for updates once a month and opens pull requests for them.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -10,3 +10,16 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    # leaves ranges such as requests>=2.31.0 alone, so users aren't forced to upgrade
+    versioning-strategy: increase-if-necessary
+    commit-message:
+      prefix: build
+    groups:
+      # major versions get their own pull requests
+      python-minor-and-patch:
+        update-types: [minor, patch]
