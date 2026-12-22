@@ -1,6 +1,5 @@
 """This module contains utility functions"""
 
-import inspect
 import logging
 import random
 import re
@@ -24,12 +23,17 @@ logging.basicConfig()
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(logging.DEBUG)
 
+RETRY_STATUS_CODES = (500, 502, 503, 504)
+
 
 def authorize(func):
+    """Refresh the access token before the call if it has expired."""
+
     @wraps(func)
     def wrapper(*args, **kwargs):
         self = args[0]
-        self._access_token = self._get_access_token()
+        if self._access_token_expired():
+            self._access_token = self._get_access_token()
         response = func(*args, **kwargs)
         return response
 
@@ -44,22 +48,45 @@ def exponential_backoff_with_jitter(base_delay=1, max_delay=64, factor=2, jitter
         delay = min(delay * factor, max_delay)
 
 
+def _response_data(response: Response) -> dict:
+    """Return the JSON body, or an empty dict if there isn't one.
+
+    Gateway errors (502, 503, 504) often come back as HTML.
+    """
+    try:
+        data = response.json()
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _should_retry(response: Response) -> bool:
+    return (
+        response.status_code in RETRY_STATUS_CODES
+        and _response_data(response).get("errorCode") not in IDEMPOTENCY_ERROR_CODES
+    )
+
+
 def retry_policy(retries=5):
+    """Retry server errors, returning the last response if they persist.
+
+    The wrapped function must return the response rather than raise on an error
+    status, otherwise there is nothing to retry on.
+    """
+
     def decorator(func):
         @wraps(func)
         def wrapper(*args, **kwargs):
-            for _ in range(retries):
+            backoff = exponential_backoff_with_jitter()
+            response = func(*args, **kwargs)
+            for _ in range(retries - 1):
+                if not _should_retry(response):
+                    break
+                delay = next(backoff)
+                LOGGER.info(f"Retrying in {delay:.1f} seconds...")
+                time.sleep(delay)
                 response = func(*args, **kwargs)
-                if (
-                    response.status_code in [500, 502, 503, 504]
-                    and response.json().get("errorCode") not in IDEMPOTENCY_ERROR_CODES
-                ):
-                    backoff = exponential_backoff_with_jitter()
-                    delay = next(backoff)
-                    LOGGER.info("Retrying in {delay} seconds...")
-                    time.sleep(delay)
-                else:
-                    return response
+            return response
 
         return wrapper
 
@@ -68,7 +95,7 @@ def retry_policy(retries=5):
 
 def _handle_common_response_errors(response: Response):
     """Handle response after Daraja api post request."""
-    data = response.json()
+    data = _response_data(response)
 
     # handle payload errors when sending post requests.
     if (
@@ -91,8 +118,8 @@ def _handle_common_response_errors(response: Response):
         raise InvalidCallbackUrlError(msg)
 
     # handle idempotency errors and any other error
-    if 400 < response.status_code <= 500:
-        LOGGER.debug(data, response.status_code)
+    if response.status_code > 400:
+        LOGGER.debug(f"{data}, Status code: {response.status_code}")
         if (
             data.get("errorCode") in IDEMPOTENCY_ERROR_CODES
             and data.get("errorMessage")
@@ -117,12 +144,12 @@ def _handle_common_response_errors(response: Response):
             raise InvalidCheckoutRequestIdError(msg)
 
         # catch unknown errors
-        msg = f"{response.json()}, Status code: {response.status_code}"
+        msg = f"{data or response.text}, Status code: {response.status_code}"
         LOGGER.error(msg)
         raise Exception(msg)
 
 
-def _handle_access_token_response_errors(instance, response):
+def _handle_access_token_response_errors(instance, response: Response) -> str:
     """Handle response errors after token request."""
     if response.status_code == 200:
         access_token = response.json()["access_token"]
@@ -138,9 +165,10 @@ def _handle_access_token_response_errors(instance, response):
         msg = "Invalid client credentials."
         raise ClientError(msg)
     else:
-        # retry the current request if status code is above 500
-        current_func = inspect.currentframe().f_code  # type: ignore
-        retry_policy()(current_func)
+        # server errors have already been retried by this point
+        msg = f"Failed to get access token. Status code: {response.status_code}"
+        LOGGER.error(msg)
+        raise Exception(msg)
 
 
 def _validate_phone_number(phone_number: str) -> None:

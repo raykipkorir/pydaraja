@@ -31,8 +31,8 @@ mpesa = MpesaPaymentGateway(
     consumer_key="consumer_key",
     consumer_secret="consumer_secret",
     business_shortcode="business_shortcode",
-    passkey="passkey"
-    callback_url="your_callback_url"
+    passkey="passkey",
+    callback_url="your_callback_url",
     account_reference="account_reference" # name of your business
 )
 
@@ -63,6 +63,21 @@ print(response.json())
     'ResultCode': '0',
     'ResultDesc': 'The service request is processed successfully.'
  }
+```
+
+### Buy Goods (till numbers)
+STK push uses PayBill by default. To collect payments to a till, pass the transaction type and till number.
+`business_shortcode` is then the store/head office number that the passkey belongs to.
+
+```python
+from pydaraja import MpesaPaymentGateway
+from pydaraja.constants import TransactionType
+
+mpesa = MpesaPaymentGateway(
+    ...,
+    transaction_type=TransactionType.BUY_GOODS,
+    till_number="till_number",
+)
 ```
 
 ## Daraja API Environments
