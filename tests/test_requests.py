@@ -1,0 +1,175 @@
+"""Token refresh, retry and payload tests."""
+
+import base64
+import json
+from unittest.mock import patch
+
+import pytest
+from requests import Response
+
+from pydaraja import MpesaPaymentGateway
+from pydaraja.constants import TransactionType
+from pydaraja.exceptions import ClientError, IdempotencyError
+
+CONFIG = {
+    "api_host": "https://daraja.test",
+    "consumer_key": "key",
+    "consumer_secret": "secret",
+    "business_shortcode": "174379",
+    "passkey": "passkey",
+    "callback_url": "https://callback.test",
+    "account_reference": "SAF",
+}
+OK = {"ResponseCode": "0"}
+
+
+def make_response(status=200, body=OK):
+    response = Response()
+    response.status_code = status
+    content = body if isinstance(body, str) else json.dumps(body)
+    response._content = content.encode()
+    return response
+
+
+def token(value="token-1"):
+    return make_response(body={"access_token": value, "expires_in": "3599"})
+
+
+@pytest.fixture
+def http():
+    """Mock HTTP calls and sleeping, with a clock that tests can move."""
+    with (
+        patch("pydaraja.requests.get", return_value=token()) as get,
+        patch("pydaraja.requests.post", return_value=make_response()) as post,
+        patch("time.sleep") as sleep,
+        patch("time.time", return_value=1000.0) as clock,
+    ):
+        yield type(
+            "Http", (), {"get": get, "post": post, "sleep": sleep, "clock": clock}
+        )
+
+
+def test_token_is_reused_until_it_nears_expiry(http):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    mpesa.query_stk_push("ws_CO_1")
+    assert http.get.call_count == 1
+
+    http.get.return_value = token("token-2")
+    http.clock.return_value = 1000.0 + 3599 - 30
+    mpesa.query_stk_push("ws_CO_1")
+
+    assert http.get.call_count == 2
+    headers = http.post.call_args.kwargs["headers"]
+    assert headers["Authorization"] == "Bearer token-2"
+
+
+@pytest.mark.parametrize("status", [500, 502, 503, 504])
+def test_server_errors_are_retried_with_growing_delays(http, status):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    failure = make_response(status, "<html>Bad gateway</html>")
+    http.post.side_effect = [failure, failure, failure, make_response()]
+
+    assert mpesa.query_stk_push("ws_CO_1").status_code == 200
+
+    delays = [call.args[0] for call in http.sleep.call_args_list]
+    assert delays == [
+        pytest.approx(1, rel=0.11),
+        pytest.approx(2, rel=0.11),
+        pytest.approx(4, rel=0.11),
+    ]
+
+
+def test_persistent_server_error_raises(http):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    http.post.return_value = make_response(503, "unavailable")
+
+    with pytest.raises(Exception, match="503"):
+        mpesa.query_stk_push("ws_CO_1")
+    assert http.post.call_count == 5
+    assert http.sleep.call_count == 4
+
+
+def test_idempotency_error_is_not_retried(http):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    http.post.return_value = make_response(
+        500,
+        {
+            "errorCode": "500.001.1001",
+            "errorMessage": "Unable to lock subscriber, a transaction is already "
+            "in process for the current subscriber",
+        },
+    )
+
+    with pytest.raises(IdempotencyError):
+        mpesa.trigger_stk_push("0700000000", 1)
+    assert http.post.call_count == 1
+
+
+def test_token_request_is_retried(http):
+    http.get.side_effect = [make_response(503, "unavailable"), token()]
+    assert MpesaPaymentGateway(**CONFIG)._access_token == "token-1"
+
+
+def test_persistent_token_server_error_raises(http):
+    http.get.return_value = make_response(503, "unavailable")
+    with pytest.raises(Exception, match="Failed to get access token"):
+        MpesaPaymentGateway(**CONFIG)
+
+
+def test_bad_token_credentials_are_not_retried(http):
+    http.get.return_value = make_response(400, "")
+    with pytest.raises(ClientError):
+        MpesaPaymentGateway(**CONFIG)
+    assert http.get.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda mpesa: mpesa.trigger_stk_push("0700000000", 1),
+        lambda mpesa: mpesa.query_stk_push("ws_CO_1"),
+    ],
+)
+def test_password_uses_the_payload_timestamp(http, call):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    with patch("pydaraja.datetime") as mock_datetime:
+        # a second read of the clock would return a different value
+        mock_datetime.now.return_value.strftime.side_effect = [
+            "20260101000000",
+            "20260101000001",
+        ]
+        call(mpesa)
+
+    payload = http.post.call_args.kwargs["json"]
+    decoded = base64.b64decode(payload["Password"]).decode()
+    assert decoded == "174379passkey" + payload["Timestamp"]
+
+
+def test_paybill_is_the_default(http):
+    MpesaPaymentGateway(**CONFIG).trigger_stk_push("0700000000", 1)
+    payload = http.post.call_args.kwargs["json"]
+    assert payload["TransactionType"] == "CustomerPayBillOnline"
+    assert payload["PartyB"] == "174379"
+
+
+def test_buy_goods_pays_the_till(http):
+    mpesa = MpesaPaymentGateway(
+        **CONFIG, transaction_type=TransactionType.BUY_GOODS, till_number="555555"
+    )
+    mpesa.trigger_stk_push("0700000000", 1)
+    payload = http.post.call_args.kwargs["json"]
+    assert payload["TransactionType"] == "CustomerBuyGoodsOnline"
+    assert payload["BusinessShortCode"] == "174379"
+    assert payload["PartyB"] == "555555"
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"transaction_type": TransactionType.BUY_GOODS},
+        {"till_number": "555555"},
+    ],
+)
+def test_till_number_must_match_transaction_type(http, options):
+    with pytest.raises(ValueError, match="till_number"):
+        MpesaPaymentGateway(**CONFIG, **options)
