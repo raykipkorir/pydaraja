@@ -31,3 +31,7 @@ class InvalidCallbackUrlError(Exception):
 
 class InvalidCheckoutRequestIdError(Exception):
     pass
+
+
+class InvalidAccountReferenceError(Exception):
+    pass

@@ -33,7 +33,7 @@ mpesa = MpesaPaymentGateway(
     business_shortcode="business_shortcode",
     passkey="passkey",
     callback_url="your_callback_url",
-    account_reference="account_reference" # name of your business
+    account_reference="MyShop" # name of your business, max 12 characters
 )
 
 # Trigger STK push prompt
@@ -67,6 +67,7 @@ print(response.json())
 
 ### Account reference per payment
 The gateway's `account_reference` is used by default. Pass one to `trigger_stk_push` to identify a single payment, such as an order number.
+Daraja allows at most 12 characters; longer values raise `InvalidAccountReferenceError`.
 
 ```python
 mpesa.trigger_stk_push(
