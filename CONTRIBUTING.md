@@ -30,6 +30,22 @@ git branch feature/issue-4/add-pagination
 git branch bugfix/issue-8/<description>
 ```
 
+## Releases
+The package version comes from the git tag, so there is no version number to edit. Maintainers release with a script, which needs the [GitHub CLI](https://cli.github.com):
+
+```
+scripts/release.sh
+```
+
+1. The script pulls the latest `main` and suggests a version, or lets you enter one. It then updates `CHANGELOG.md` on a branch named after the tag, such as `v1.2.3`, and opens a pull request titled `Release v1.2.3 (merging publishes to PyPI)`.
+2. Check the changelog and CI, then merge the pull request. **Merging publishes the release:** GitHub Actions runs the checks again, uploads the package to PyPI, creates the tag and GitHub release, and deletes the branch.
+
+PyPI never accepts the same version twice. If publishing fails, fix the cause and rerun the failed jobs in the Actions tab.
+
+Add `--dry-run` to see what it would do without changing anything.
+
+The suggestion comes from commit messages: `feat:` raises the minor version, and `feat!:` or a `BREAKING CHANGE:` line raises the major version. Anything else raises the patch version.
+
 ## Issues
 Ensure to search existing issues before opening new ones.
 

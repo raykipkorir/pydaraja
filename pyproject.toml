@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pydaraja"
-version = "1.0.0"
+dynamic = ["version"]
 description = "Python wrapper for Mpesa's Daraja API"
 authors = [
   {name = "Raymond Kipkorir", email = "hello@raykipkorir.com" }
@@ -50,6 +50,9 @@ ci = [
 [project.urls]
 "Homepage" = "https://github.com/raykipkorir/pydaraja"
 "Bug Tracker" = "https://github.com/raykipkorir/pydaraja/issues"
+
+# the version comes from the latest git tag, e.g. v1.2.3
+[tool.setuptools_scm]
 
 [tool.setuptools.packages.find]
 include = ["pydaraja", "pydaraja.*"]
