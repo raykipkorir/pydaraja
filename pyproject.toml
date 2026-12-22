@@ -56,6 +56,15 @@ ci = [
 # the version comes from the latest git tag, e.g. v1.2.3
 [tool.setuptools_scm]
 
+[tool.coverage.run]
+source = ["pydaraja"]
+branch = true
+
+# the README's coverage badge relies on this
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+
 [tool.setuptools.packages.find]
 include = ["pydaraja", "pydaraja.*"]
 exclude = ["tests", "tests.*"]

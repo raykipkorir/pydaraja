@@ -1,7 +1,10 @@
 # pydaraja
 [![PyPI version](https://img.shields.io/pypi/v/pydaraja.svg)](https://pypi.org/project/pydaraja/)
-[![Wheel Status](https://img.shields.io/badge/wheel-yes-green.svg)](https://pypi.python.org/pypi/pydaraja/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python versions](https://img.shields.io/pypi/pyversions/pydaraja.svg)](https://pypi.org/project/pydaraja/)
+[![Tests](https://img.shields.io/github/actions/workflow/status/raykipkorir/pydaraja/python-app.yml?branch=main&label=tests)](https://github.com/raykipkorir/pydaraja/actions/workflows/python-app.yml?query=branch%3Amain)
+[![Coverage: 100%](https://img.shields.io/badge/coverage-100%25-brightgreen.svg)](https://github.com/raykipkorir/pydaraja/actions/workflows/python-app.yml?query=branch%3Amain)
+[![Downloads](https://img.shields.io/pypi/dm/pydaraja.svg)](https://pypistats.org/packages/pydaraja)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/raykipkorir/pydaraja/blob/main/LICENSE)
 ## Description
 A Python client for M-PESA's Daraja API that renews access tokens, retries only what is safe to resend, supports multiple tenants, and raises clear errors.
 

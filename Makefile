@@ -3,7 +3,8 @@ all: format lint type_check test
 
 .PHONY: test
 test:
-	pytest .
+	coverage run -m pytest .
+	coverage report
 
 .PHONY: test_incr
 test_incr:

@@ -8,13 +8,19 @@ import pytest
 from requests import Response
 
 from pydaraja import MpesaPaymentGateway, exceptions
-from pydaraja.constants import TransactionType
+from pydaraja.constants import (
+    CLIENT_ERROR_CODES,
+    DarajaErrorMessages,
+    TransactionType,
+)
 from pydaraja.exceptions import (
     ClientError,
     DarajaError,
     IdempotencyError,
     InvalidAccountReferenceError,
     InvalidCallbackUrlError,
+    InvalidCheckoutRequestIdError,
+    InvalidCredentialsError,
     InvalidPaymentAmountError,
     InvalidPhoneNumberError,
 )
@@ -295,3 +301,49 @@ def test_validation_errors_have_no_status(http):
     with pytest.raises(DarajaError) as caught:
         mpesa.trigger_stk_push("123", 1)
     assert caught.value.status_code is None
+
+
+@pytest.mark.parametrize(
+    ("error", "error_type"),
+    [
+        (DarajaErrorMessages.WRONG_CREDENTIALS, InvalidCredentialsError),
+        (
+            DarajaErrorMessages.INVALID_CHECKOUT_REQUEST_ID,
+            InvalidCheckoutRequestIdError,
+        ),
+    ],
+)
+@pytest.mark.parametrize("code", CLIENT_ERROR_CODES)
+def test_client_errors_have_their_own_exception(http, code, error, error_type):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    http.post.return_value = make_response(
+        500, {"errorCode": code, "errorMessage": error.value}
+    )
+    with pytest.raises(error_type) as caught:
+        mpesa.query_stk_push("ws_CO_1")
+    assert caught.value.status_code == 500
+    assert caught.value.error_code == code
+
+
+@pytest.mark.parametrize(
+    "phone_number", ["0700000000", "254700000000", "+254700000000"]
+)
+def test_phone_number_is_sent_in_international_format(http, phone_number):
+    MpesaPaymentGateway(**CONFIG).trigger_stk_push(phone_number, 1)
+    payload = http.post.call_args.kwargs["json"]
+    assert payload["PartyA"] == "254700000000"
+    assert payload["PhoneNumber"] == "254700000000"
+
+
+@pytest.mark.parametrize("amount", ["1", None, 1.5, 0, -1])
+def test_invalid_amount_is_rejected_before_sending(http, amount):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    with pytest.raises(InvalidPaymentAmountError):
+        mpesa.trigger_stk_push("0700000000", amount)
+    http.post.assert_not_called()
+
+
+def test_transaction_description_can_be_set_per_payment(http):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    mpesa.trigger_stk_push("0700000000", 1, transaction_description="Shoes")
+    assert http.post.call_args.kwargs["json"]["TransactionDesc"] == "Shoes"
