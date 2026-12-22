@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 <small>[Compare with v1.0.0](https://github.com/raykipkorir/pydaraja/compare/v1.0.0...v2.0.0)</small>
 
+### Breaking changes
+
+- Unrecognised 400 responses raise an exception instead of being returned.
+- Server errors (502, 503 and 504) that persist raise an exception instead of returning `None`.
+- `trigger_stk_push` raises `InvalidAccountReferenceError` if the account reference is empty or longer than 12 characters. This includes the default set on the gateway.
+- `trigger_stk_push` is never resent automatically, because a resend could prompt the customer twice.
+
 ### Features
 
 - enforce Daraja's 12-character account reference limit ([dfd5306](https://github.com/raykipkorir/pydaraja/commit/dfd5306bfeb228fb631d282dd0d369285975e965))
