@@ -93,7 +93,9 @@ mpesa = MpesaPaymentGateway(
 ### Access tokens and retries
 The gateway gets an access token when you create it and renews it shortly before it expires, so you can keep one instance for the life of your app.
 
-Requests that fail with a 500, 502, 503 or 504 are tried up to 5 times with growing delays, except for errors that a retry can't fix, such as wrong credentials. A call can therefore take a while to return when Daraja is having problems.
+Access token requests and `query_stk_push` are tried up to 5 times with growing delays if they fail with a 500, 502, 503 or 504, except for errors that a retry can't fix, such as wrong credentials. A call can therefore take a while to return when Daraja is having problems.
+
+`trigger_stk_push` sends the prompt request only once, because a resend could prompt the customer twice. If it fails with a server error or times out, the prompt may still have reached the customer, so don't trigger another one straight away.
 
 ### Errors
 These exceptions are in `pydaraja.exceptions`:
@@ -110,7 +112,7 @@ These exceptions are in `pydaraja.exceptions`:
 | `InvalidCheckoutRequestIdError` | No transaction matches the checkout request ID |
 | `IdempotencyError` | The customer already has a transaction in progress |
 
-Any other error response, including server errors that persist after the retries, raises a plain `Exception` with Daraja's error message and the status code.
+Any other error response, including server errors, raises a plain `Exception` with Daraja's error message and the status code.
 
 ## Daraja API Environments
 Sandbox(Test environment) - https://sandbox.safaricom.co.ke
