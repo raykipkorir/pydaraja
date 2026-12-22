@@ -93,18 +93,23 @@ class MpesaPaymentGateway:
             >= self._access_token_expiration_time - TOKEN_EXPIRY_MARGIN_SECONDS
         )
 
-    @retry_policy()
     def _send_request(self, *args, **kwargs) -> Response:
         return requests.post(*args, **kwargs, timeout=30)
 
     @authorize
-    def _make_request(self, *args, **kwargs) -> Response:
+    def _make_request(self, *args, retry: bool = True, **kwargs) -> Response:
+        """Send an authorized request and raise if it fails.
+
+        :param retry: Resend on server errors. Turn off for requests that must not
+            happen twice, since a failed one may still have been processed
+        """
         kwargs["headers"] = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {self._access_token}",
         }
         LOGGER.info(f"Mpesa API request: {kwargs['url']}")
-        response = self._send_request(*args, **kwargs)
+        send = retry_policy()(self._send_request) if retry else self._send_request
+        response = send(*args, **kwargs)
         _handle_common_response_errors(response)
         return response
 
@@ -157,7 +162,10 @@ class MpesaPaymentGateway:
             "AccountReference": account_reference,
             "TransactionDesc": transaction_description,
         }
-        return self._make_request(url=self._stk_push_url, headers=headers, json=payload)  # noqa: E501
+        # a resend could prompt the customer twice
+        return self._make_request(
+            url=self._stk_push_url, headers=headers, json=payload, retry=False
+        )
 
     def query_stk_push(self, checkout_request_id: str):
         """

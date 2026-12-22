@@ -108,7 +108,7 @@ def test_idempotency_error_is_not_retried(http):
     )
 
     with pytest.raises(IdempotencyError):
-        mpesa.trigger_stk_push("0700000000", 1)
+        mpesa.query_stk_push("ws_CO_1")
     assert http.post.call_count == 1
 
 
@@ -238,3 +238,14 @@ def test_recognised_bad_requests_keep_their_own_exception(http, message, error):
     http.post.return_value = make_response(400, {"errorMessage": message})
     with pytest.raises(error):
         mpesa.trigger_stk_push("0700000000", 1)
+
+
+@pytest.mark.parametrize("status", [500, 502, 503, 504])
+def test_stk_push_is_never_resent(http, status):
+    mpesa = MpesaPaymentGateway(**CONFIG)
+    http.post.return_value = make_response(status, "unavailable")
+
+    with pytest.raises(Exception, match=str(status)):
+        mpesa.trigger_stk_push("0700000000", 1)
+    assert http.post.call_count == 1
+    http.sleep.assert_not_called()
