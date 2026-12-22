@@ -11,6 +11,7 @@ from requests import ConnectionError, Response
 
 from .constants import TOKEN_EXPIRY_MARGIN_SECONDS, TransactionType
 from .exceptions import InvalidUrlError, MissingSettingError
+from .results import StkPushResponse, StkPushStatus
 from .utils import (
     _access_token_rejected,
     _format_phone_number,
@@ -193,7 +194,7 @@ class MpesaPaymentGateway:
         amount: int,
         transaction_description: str | None = None,
         account_reference: str | None = None,
-    ):
+    ) -> StkPushResponse:
         """Initiate a stk push prompt payment.
 
         :param phone_number: Provide valid phone number
@@ -231,11 +232,12 @@ class MpesaPaymentGateway:
             "TransactionDesc": transaction_description,
         }
         # a resend could prompt the customer twice
-        return self._make_request(
+        response = self._make_request(
             url=self._stk_push_url, headers=headers, json=payload, retry=False
         )
+        return StkPushResponse(response)
 
-    def query_stk_push(self, checkout_request_id: str):
+    def query_stk_push(self, checkout_request_id: str) -> StkPushStatus:
         """
         Query the status of stk push prompt payment.
 
@@ -250,6 +252,7 @@ class MpesaPaymentGateway:
             "Timestamp": timestamp,
             "CheckoutRequestID": checkout_request_id,
         }
-        return self._make_request(
+        response = self._make_request(
             url=self._query_stk_push_url, headers=headers, json=payload
         )
+        return StkPushStatus(response)
