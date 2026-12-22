@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [v2.1.0](https://github.com/raykipkorir/pydaraja/releases/tag/v2.1.0) - 2026-12-22
+
+<small>[Compare with v2.0.0](https://github.com/raykipkorir/pydaraja/compare/v2.0.0...v2.1.0)</small>
+
+### Features
+
+- add a DarajaError base class and support Python 3.10 and 3.11 ([53a316c](https://github.com/raykipkorir/pydaraja/commit/53a316c2fe7553d7fb6837fb66dec91a2fa3b3f3))
+
 ## [v2.0.0](https://github.com/raykipkorir/pydaraja/releases/tag/v2.0.0) - 2026-12-22
 
 <small>[Compare with v1.0.0](https://github.com/raykipkorir/pydaraja/compare/v1.0.0...v2.0.0)</small>
