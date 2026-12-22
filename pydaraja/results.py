@@ -1,9 +1,88 @@
-"""Parsing for the results that Daraja posts to your result URL."""
+"""Daraja's responses and results as objects."""
 
 from dataclasses import dataclass, field
 from typing import Any
 
+from requests import Response
+
 from .exceptions import DarajaError
+from .utils import _response_data
+
+
+class _StkResponse(Response):
+    """Fields that STK push and its status query share.
+
+    Still a requests.Response, so json() and status_code work as usual.
+    """
+
+    def __init__(self, response: Response) -> None:
+        super().__init__()
+        self.__dict__.update(response.__dict__)
+
+    def _optional(self, name: str) -> str | None:
+        value = _response_data(self).get(name)
+        return None if value is None else str(value)
+
+    def _required(self, name: str) -> str:
+        value = self._optional(name)
+        if value is None:
+            raise DarajaError(
+                f"Daraja's response has no {name}.", status_code=self.status_code
+            )
+        return value
+
+    @property
+    def checkout_request_id(self) -> str:
+        """Identifies the payment in callbacks and status queries.
+
+        :raises DarajaError: If Daraja didn't send one
+        """
+        return self._required("CheckoutRequestID")
+
+    @property
+    def merchant_request_id(self) -> str | None:
+        return self._optional("MerchantRequestID")
+
+    @property
+    def response_code(self) -> str | None:
+        """Whether Daraja accepted the request: "0" if it did."""
+        return self._optional("ResponseCode")
+
+    @property
+    def response_description(self) -> str | None:
+        return self._optional("ResponseDescription")
+
+
+class StkPushResponse(_StkResponse):
+    """Daraja's reply to an STK push. It doesn't say whether the customer paid."""
+
+    @property
+    def customer_message(self) -> str | None:
+        return self._optional("CustomerMessage")
+
+
+class StkPushStatus(_StkResponse):
+    """Daraja's reply to an STK push status query."""
+
+    @property
+    def result_code(self) -> str:
+        """Outcome of the payment, e.g. "0" for paid or "1032" for cancelled.
+
+        :raises DarajaError: If Daraja didn't send one
+        """
+        return self._required("ResultCode")
+
+    @property
+    def result_description(self) -> str | None:
+        return self._optional("ResultDesc")
+
+    @property
+    def succeeded(self) -> bool:
+        """Whether the customer paid.
+
+        :raises DarajaError: If Daraja didn't send a result code
+        """
+        return self.result_code == "0"
 
 
 @dataclass(frozen=True)

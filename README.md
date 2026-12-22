@@ -40,33 +40,37 @@ mpesa = MpesaPaymentGateway(
 # Trigger STK push prompt
 response = mpesa.trigger_stk_push(phone_number="+254700000000", amount=1)
 
-print(response.json())
-# Output
-{
-    'MerchantRequestID': '2654-4b64-97ff-b827b542881d164797',
-    'CheckoutRequestID': 'ws_CO_18072024175449513769356298',
-    'ResponseCode': '0',
-    'ResponseDescription': 'Success. Request accepted for processing',
-    'CustomerMessage': 'Success. Request accepted for processing'
-}
+print(response.checkout_request_id)  # ws_CO_18072024175449513769356298
 
+# Once the customer has had time to respond, check whether they paid
+status = mpesa.query_stk_push(response.checkout_request_id)
 
-# use checkout_request_id from the above stk push as parameter for the function below
-response = mpesa.query_stk_push(checkout_request_id=your_checkout_request_id)
-
-print(response.json())
-# Output
-{
-    'ResponseCode': '0',
-    'ResponseDescription': 'The service request has been accepted successsfully',
-    'MerchantRequestID': '2654-4b64-97ff-b827b542881d164797',
-    'CheckoutRequestID': 'ws_CO_18072024175449513769356298',
-    'ResultCode': '0',
-    'ResultDesc': 'The service request is processed successfully.'
- }
+if status.succeeded:
+    print("Paid")
+else:
+    print(status.result_code, status.result_description)  # 1032 Request cancelled by user
 ```
 
 Phone numbers can start with `+254`, `254` or `0`, or have no prefix, such as `712345678`.
+
+### Responses
+`trigger_stk_push` returns an `StkPushResponse` and `query_stk_push` returns an `StkPushStatus`. Both are in `pydaraja.results`.
+
+| Attribute | Daraja's field | Available on |
+|---|---|---|
+| `checkout_request_id` | `CheckoutRequestID` | Both |
+| `merchant_request_id` | `MerchantRequestID` | Both |
+| `response_code` | `ResponseCode` | Both |
+| `response_description` | `ResponseDescription` | Both |
+| `customer_message` | `CustomerMessage` | `StkPushResponse` |
+| `result_code` | `ResultCode` | `StkPushStatus` |
+| `result_description` | `ResultDesc` | `StkPushStatus` |
+| `succeeded` | `True` if `ResultCode` is `0` | `StkPushStatus` |
+
+- An `StkPushResponse` only means that Daraja accepted the request, not that the customer paid. Use the callback or `query_stk_push` for that.
+- Codes are always text, such as `"0"`.
+- `checkout_request_id`, `result_code` and `succeeded` raise `DarajaError` if Daraja left the field out. The others are `None`.
+- Both are also `requests` responses, so `response.json()` and `response.status_code` still work.
 
 ### Account reference per payment
 The gateway's `account_reference` is used by default. Pass one to `trigger_stk_push` to identify a single payment, such as an order number.
@@ -137,7 +141,7 @@ def get_gateway(tenant):
 response = get_gateway(order.tenant).trigger_stk_push(
     phone_number="+254700000000", amount=order.total, account_reference=order.number
 )
-checkout_request_id = response.json()["CheckoutRequestID"]  # save with the order
+checkout_request_id = response.checkout_request_id  # save with the order
 ```
 
 - Reuse each tenant's instance, since creating one requests a new access token. Remove it from `gateways` when the tenant changes their details.
