@@ -90,6 +90,28 @@ mpesa = MpesaPaymentGateway(
 )
 ```
 
+### Access tokens and retries
+The gateway gets an access token when you create it and renews it shortly before it expires, so you can keep one instance for the life of your app.
+
+Requests that fail with a 500, 502, 503 or 504 are tried up to 5 times with growing delays, except for errors that a retry can't fix, such as wrong credentials. A call can therefore take a while to return when Daraja is having problems.
+
+### Errors
+These exceptions are in `pydaraja.exceptions`:
+
+| Exception | Raised when |
+|---|---|
+| `ClientError` | The consumer key or secret is wrong |
+| `InvalidCredentialsError` | The business shortcode or passkey is wrong |
+| `InvalidUrlError` | The API host can't be reached when getting an access token |
+| `InvalidPhoneNumberError` | The phone number is not valid |
+| `InvalidPaymentAmountError` | The amount is not a whole number greater than 0 |
+| `InvalidAccountReferenceError` | The account reference is empty or longer than 12 characters |
+| `InvalidCallbackUrlError` | Daraja rejects the callback URL |
+| `InvalidCheckoutRequestIdError` | No transaction matches the checkout request ID |
+| `IdempotencyError` | The customer already has a transaction in progress |
+
+Other errors with a status above 400, including server errors that persist after the retries, raise a plain `Exception`. Other 400 responses are returned, so check the `ResponseCode` as well.
+
 ## Daraja API Environments
 Sandbox(Test environment) - https://sandbox.safaricom.co.ke
 
