@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [v2.0.0](https://github.com/raykipkorir/pydaraja/releases/tag/v2.0.0) - 2026-12-22
+
+<small>[Compare with v1.0.0](https://github.com/raykipkorir/pydaraja/compare/v1.0.0...v2.0.0)</small>
+
+### Features
+
+- enforce Daraja's 12-character account reference limit ([dfd5306](https://github.com/raykipkorir/pydaraja/commit/dfd5306bfeb228fb631d282dd0d369285975e965))
+- allow an account reference per STK push ([0a999c2](https://github.com/raykipkorir/pydaraja/commit/0a999c215f188172b77bbb0cd5353a69ba58c8c7))
+
+### Bug Fixes
+
+- never resend an STK push automatically ([041ef58](https://github.com/raykipkorir/pydaraja/commit/041ef585d0d41ba4210ff46ec319bca8a520606e))
+- raise on unrecognised 400 responses ([2c56a33](https://github.com/raykipkorir/pydaraja/commit/2c56a33f6c88bad293e8f42280193cf4268401f5))
+- refresh expired tokens, repair retries and support till numbers ([412c039](https://github.com/raykipkorir/pydaraja/commit/412c039f273918dc1629d7a88c2cc1e9dc419257))
+
+### Docs
+
+- explain multi-tenant setup in the README ([842f35f](https://github.com/raykipkorir/pydaraja/commit/842f35fd9404cb7d349b2c7f7fe9eee506ca4952))
+- describe token renewal, retries and exceptions in the README ([346023a](https://github.com/raykipkorir/pydaraja/commit/346023a36b29109f5c4dc1c48093be9fb14c9cdd))
+
+### Build and Chores
+
+- publish to PyPI when a release PR is merged ([711722f](https://github.com/raykipkorir/pydaraja/commit/711722f450fb040002cd0efa1fe090bf7e1a523a))
+
+### Other Changes
+
+- Add license type to metadata ([bc858ee](https://github.com/raykipkorir/pydaraja/commit/bc858ee55cbc92e5c66fe17156e6a20f575bb7c3))
+
 ## [v1.0.0](https://github.com/raykipkorir/pydaraja/releases/tag/v1.0.0) - 2026-01-25
 
 <small>[Compare with v0.3.7](https://github.com/raykipkorir/pydaraja/compare/v0.3.7...v1.0.0)</small>
