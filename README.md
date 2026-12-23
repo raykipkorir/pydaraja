@@ -14,6 +14,7 @@ It supports these Daraja services:
 - **Transaction status**: find out what happened to any M-PESA transaction on your shortcode
 - **Account balance**: check the balances of your own M-PESA accounts
 - **C2B**: get notified when customers pay your PayBill or till directly, and optionally accept or reject each payment
+- **B2C**: send money from your business to customers, such as refunds, salaries and prizes
 
 ## Installation
 Requires Python 3.10 or newer.
@@ -159,7 +160,7 @@ The gateway gets an access token when you create it and renews it shortly before
 
 Access token requests, `query_stk_push`, `transaction_status`, `account_balance` and `register_c2b_urls` are tried up to 5 times with growing delays if they fail with a 500, 502, 503 or 504, except for errors that a retry can't fix, such as wrong credentials. A call can therefore take a while to return when Daraja is having problems.
 
-`trigger_stk_push` sends the prompt request only once, because a resend could prompt the customer twice. If it fails with a server error or times out, the prompt may still have reached the customer, so don't trigger another one straight away.
+`trigger_stk_push` sends the prompt request only once, because a resend could prompt the customer twice. If it fails with a server error or times out, the prompt may still have reached the customer, so don't trigger another one straight away. `send_b2c_payment` also sends only once, because a resend could pay twice.
 
 ### Errors
 Catch `DarajaError` to handle every error that pydaraja raises when you make a call. It has Daraja's HTTP status and error code, or `None` if there was no response, such as when a phone number is invalid.
@@ -188,6 +189,7 @@ These more specific exceptions are also in `pydaraja.exceptions`, and are all ty
 | `InvalidCallbackUrlError` | Daraja rejects the callback URL |
 | `InvalidCheckoutRequestIdError` | No transaction matches the checkout request ID |
 | `IdempotencyError` | The customer already has a transaction in progress |
+| `PaymentOutcomeUnknownError` | A B2C payment may or may not have been made. See [B2C](#b2c-sending-money) |
 | `MissingSettingError` | The gateway was created without a setting that the call needs, such as `passkey` |
 
 Any other error response, including server errors, raises `DarajaError` itself with Daraja's error message and the status code.
@@ -317,8 +319,65 @@ Each balance has a `name`, a `currency`, and `current`, `available`, `reserved` 
 
 Accounts differ between shortcodes, so print `balances` once to see the exact names for yours.
 
+### B2C (sending money)
+Use this to pay customers, such as for refunds, salaries and prizes. The money comes from your shortcode's utility account.
+
+It needs the same [initiator settings](#initiator-settings-and-results) as transaction status, with the ORG B2C API initiator role on the initiator. The shortcode must be allowed to send money, which you apply for with Safaricom.
+
+```python
+import uuid
+
+payment_id = str(uuid.uuid4())
+# save payment_id with the refund in your database before sending
+
+response = mpesa.send_b2c_payment(
+    phone_number="+254700000000",
+    amount=100,
+    originator_conversation_id=payment_id,
+)
+```
+
+The response only means that Daraja accepted the request. It posts the outcome to your `result_url`:
+
+```python
+from pydaraja.results import parse_result
+
+result = parse_result(payload)  # the JSON that Daraja posted
+# find the payment by result.originator_conversation_id
+if result.succeeded:
+    print("Paid", result.transaction_id)  # M-PESA receipt number
+else:
+    print(result.result_code, result.result_description)
+```
+
+- For salaries and promotions, pass `payment_type=B2cPaymentType.SALARY` or `B2cPaymentType.PROMOTION`, from `pydaraja.constants`. The default is `BUSINESS`.
+- `remarks` (2 to 100 characters) and `occasion` (at most 100) are optional comments.
+- Daraja's docs give limits of KES 10 to 250,000 per payment.
+- Anyone who knows your result URL can post to it, so keep it private and ignore results for payments you didn't send.
+
+**Avoid paying twice.** If the connection drops or Daraja has a server error, the payment may still have been made. You then get a `PaymentOutcomeUnknownError`:
+
+```python
+from pydaraja.exceptions import DarajaError, PaymentOutcomeUnknownError
+
+try:
+    mpesa.send_b2c_payment("+254700000000", 100, originator_conversation_id=payment_id)
+except PaymentOutcomeUnknownError as error:
+    # don't pay again yet: find out what happened first
+    mpesa.transaction_status(
+        original_conversation_id=error.originator_conversation_id
+    )
+except DarajaError as error:
+    print("Not sent:", error)
+```
+
+- Never retry with a new ID until you know that the first payment failed. Daraja rejects an ID that it has already seen, so resending with the **same** ID is the safe way to retry.
+- That rejection also raises `PaymentOutcomeUnknownError`, with the `error_code` `500.002.1001`. It means that Daraja already has the payment.
+- Treat a payment as unknown too if no result arrives, or if Daraja calls your `queue_timeout_url`.
+- If you leave out `originator_conversation_id`, pydaraja generates one. You then can't look the payment up if your app crashes before saving it, so pass your own.
+
 ### Initiator settings and results
-Transaction status and account balance requests are made on behalf of an API user, called an initiator, and Daraja sends their results to your app later. Daraja's B2C API works the same way, but pydaraja doesn't offer it yet.
+Transaction status, account balance and B2C requests are made on behalf of an API user, called an initiator, and Daraja sends their results to your app later.
 
 **Settings.** The gateway accepts `initiator_name`, `security_credential`, `result_url` and `queue_timeout_url`. Only `api_host`, the consumer key and secret, and the shortcode are needed to create a gateway. Anything else that a call needs is checked when you make the call.
 

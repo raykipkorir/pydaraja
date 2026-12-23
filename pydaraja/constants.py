@@ -27,6 +27,15 @@ class TransactionType(Enum):
     BUY_GOODS = "CustomerBuyGoodsOnline"
 
 
+class B2cPaymentType(Enum):
+    """What a B2C payment is for."""
+
+    BUSINESS = "BusinessPayment"
+    SALARY = "SalaryPayment"
+    # the customer's M-PESA message congratulates them
+    PROMOTION = "PromotionPayment"
+
+
 class C2bRejection(Enum):
     """Reasons for rejecting a payment at your validation URL."""
 

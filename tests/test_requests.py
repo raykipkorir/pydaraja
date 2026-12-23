@@ -231,7 +231,7 @@ def test_stk_push_is_never_resent(http, status):
 
 def test_every_exception_is_a_daraja_error():
     errors = [e for e in vars(exceptions).values() if isinstance(e, type)]
-    assert len(errors) == 11
+    assert len(errors) == 12
     assert all(issubclass(error, DarajaError) for error in errors)
 
 

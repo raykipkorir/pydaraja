@@ -4,6 +4,7 @@ import base64
 import logging
 import threading
 import time
+import uuid
 from datetime import datetime
 
 import requests
@@ -13,9 +14,15 @@ from .constants import (
     C2B_RESPONSE_TYPES,
     SHORTCODE_IDENTIFIER_TYPE,
     TOKEN_EXPIRY_MARGIN_SECONDS,
+    B2cPaymentType,
     TransactionType,
 )
-from .exceptions import DarajaError, InvalidUrlError, MissingSettingError
+from .exceptions import (
+    DarajaError,
+    InvalidUrlError,
+    MissingSettingError,
+    PaymentOutcomeUnknownError,
+)
 from .results import C2bResponse, InitiatorResponse, StkPushResponse, StkPushStatus
 from .utils import (
     _access_token_rejected,
@@ -107,6 +114,7 @@ class MpesaPaymentGateway:
         self._account_balance_url = f"{self.api_host}/mpesa/accountbalance/v1/query"
         self._c2b_register_url = f"{self.api_host}/mpesa/c2b/v2/registerurl"
         self._c2b_simulate_url = f"{self.api_host}/mpesa/c2b/v2/simulate"
+        self._b2c_payment_url = f"{self.api_host}/mpesa/b2c/v3/paymentrequest"
         self._access_token_expiration_time = 0.0
         self._access_token_lock = threading.Lock()
         self._access_token = self._get_access_token()
@@ -161,6 +169,11 @@ class MpesaPaymentGateway:
         if missing:
             raise _missing_setting_error(*missing)
 
+    def _require_initiator_settings(self) -> None:
+        self._require_settings(
+            "initiator_name", "security_credential", "result_url", "queue_timeout_url"
+        )
+
     def _send_request(self, *args, **kwargs) -> Response:
         return requests.post(*args, **kwargs, timeout=30)
 
@@ -205,9 +218,7 @@ class MpesaPaymentGateway:
     ) -> InitiatorResponse:
         """Send a query on behalf of the initiator, about the gateway's shortcode."""
         _validate_comment("remarks", remarks)
-        self._require_settings(
-            "initiator_name", "security_credential", "result_url", "queue_timeout_url"
-        )
+        self._require_initiator_settings()
         payload = {
             "Initiator": self.initiator_name,
             "SecurityCredential": self.security_credential,
@@ -393,3 +404,83 @@ class MpesaPaymentGateway:
         return C2bResponse(
             self._make_request(url=self._c2b_simulate_url, json=payload, retry=False)
         )
+
+    def send_b2c_payment(
+        self,
+        phone_number: str,
+        amount: int,
+        originator_conversation_id: str | None = None,
+        payment_type: B2cPaymentType = B2cPaymentType.BUSINESS,
+        remarks: str = "OK",
+        occasion: str | None = None,
+    ) -> InitiatorResponse:
+        """Send money from the business to a customer.
+
+        Daraja posts the outcome to the gateway's result_url. Read it with
+        pydaraja.results.parse_result.
+
+        :param phone_number: Who to pay
+        :param amount: Amount to send, as a whole number
+        :param originator_conversation_id: Your own unique ID for this payment. Save it
+            before calling this, so that you can check the payment if anything goes
+            wrong. Daraja rejects an ID that it has seen before, so resending with the
+            same ID can't pay twice. Generated if you leave it out
+        :param payment_type: What the payment is for
+        :param remarks: Comment sent with the payment. 2 to 100 characters
+        :param occasion: Optional extra comment. At most 100 characters
+        :raises PaymentOutcomeUnknownError: If the payment may have been made. Don't
+            pay again with a new ID until you have checked
+        """
+        _validate_phone_number(phone_number)
+        _validate_amount(amount)
+        _validate_comment("remarks", remarks, min_length=2)
+        _validate_comment("occasion", occasion or "")
+        self._require_initiator_settings()
+        if originator_conversation_id is None:
+            originator_conversation_id = str(uuid.uuid4())
+        elif not originator_conversation_id:
+            raise DarajaError("originator_conversation_id can't be empty.")
+        payload = {
+            "OriginatorConversationID": originator_conversation_id,
+            "InitiatorName": self.initiator_name,
+            "SecurityCredential": self.security_credential,
+            "CommandID": payment_type.value,
+            "Amount": int(amount),
+            "PartyA": self.business_shortcode,
+            "PartyB": _format_phone_number(phone_number),
+            "Remarks": remarks,
+            "QueueTimeOutURL": self.queue_timeout_url,
+            "ResultURL": self.result_url,
+        }
+        if occasion:
+            # Daraja's spelling
+            payload["Occassion"] = occasion
+
+        # done first, so that failing to get a token isn't mistaken for a payment
+        # that may have been made
+        if self._access_token_expired():
+            self._renew_access_token(self._access_token)
+
+        def outcome_unknown(reason: object, **details) -> PaymentOutcomeUnknownError:
+            return PaymentOutcomeUnknownError(
+                f"Payment {originator_conversation_id} may have been made: {reason}",
+                originator_conversation_id=originator_conversation_id,
+                **details,
+            )
+
+        try:
+            # a resend could pay the customer twice
+            response = InitiatorResponse(
+                self._make_request(url=self._b2c_payment_url, json=payload, retry=False)
+            )
+        except requests.RequestException as error:
+            raise outcome_unknown(error) from error
+        except DarajaError as error:
+            if error.status_code is None or error.status_code < 500:
+                raise
+            raise outcome_unknown(
+                error, status_code=error.status_code, error_code=error.error_code
+            ) from error
+        if response.response_code != "0":
+            raise outcome_unknown(response.text, status_code=response.status_code)
+        return response

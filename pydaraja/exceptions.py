@@ -58,3 +58,24 @@ class InvalidAccountReferenceError(DarajaError):
 
 class MissingSettingError(DarajaError):
     """The gateway was created without a setting that the call needs."""
+
+
+class PaymentOutcomeUnknownError(DarajaError):
+    """A B2C payment may or may not have been made.
+
+    Check it before paying again, and only resend it with the same ID.
+
+    :param originator_conversation_id: The payment's ID
+    """
+
+    def __init__(self, *args, originator_conversation_id: str, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.originator_conversation_id = originator_conversation_id
+
+    def __reduce__(self):
+        # it needs a keyword argument, which exceptions don't pickle by default
+        return (_unpickle_payment_error, (self.args, self.__dict__))
+
+
+def _unpickle_payment_error(args: tuple, state: dict) -> PaymentOutcomeUnknownError:
+    return PaymentOutcomeUnknownError(*args, **state)
