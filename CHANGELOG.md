@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [v2.2.0](https://github.com/raykipkorir/pydaraja/releases/tag/v2.2.0) - 2026-12-23
+
+<small>[Compare with v2.1.1](https://github.com/raykipkorir/pydaraja/compare/v2.1.1...v2.2.0)</small>
+
+### Features
+
+- add B2C payments ([6228833](https://github.com/raykipkorir/pydaraja/commit/62288333a60bacec2e74b4b554bcf02ccb9b22c6))
+- add C2B payments ([2860dea](https://github.com/raykipkorir/pydaraja/commit/2860dea6191876872e6f5054d431932f9e36581a))
+- add account balance ([2b7843f](https://github.com/raykipkorir/pydaraja/commit/2b7843ffe63ed47cc2a3ab2b146c4791e0fa5011))
+- add transaction status ([7c09c87](https://github.com/raykipkorir/pydaraja/commit/7c09c87feb31b72d94909a6ad97e07a5bcf2d192))
+- return typed results from STK push and its status query ([f9c94c6](https://github.com/raykipkorir/pydaraja/commit/f9c94c64f9167c8ada62b77e8e686031ce86aa69))
+- add the groundwork for initiator services and recover rejected tokens ([b29ca13](https://github.com/raykipkorir/pydaraja/commit/b29ca13d37ba8de5e847fc84591371aad4787408))
+
+### Build and Chores
+
+- bump setuptools-scm from 8.3.1 to 10.3.4 ([34707a0](https://github.com/raykipkorir/pydaraja/commit/34707a044b7722c4e2c6d25bccb312a88c898c2b))
+- bump pypa/gh-action-pypi-publish ([18bd235](https://github.com/raykipkorir/pydaraja/commit/18bd23546edfc7e6337394e68c1d51626c19b09f))
+- let each Python version install the dev tools it supports ([980b40c](https://github.com/raykipkorir/pydaraja/commit/980b40cd84a263774e44ff64c25bc46ddc7406d3))
+- match the pre-commit ruff version to CI (#42) ([9b333f3](https://github.com/raykipkorir/pydaraja/commit/9b333f3be9598b0c5813dd7e3ea119e895a967ff))
+- update pytest requirement from ~=8.3.1 to ~=9.2.0 ([fc0a98d](https://github.com/raykipkorir/pydaraja/commit/fc0a98dc96c10602bb99fde2fb6b6571fba6def6))
+- update checkout and setup-python to v7 and check for updates monthly (#35) ([618106d](https://github.com/raykipkorir/pydaraja/commit/618106d420860ed37cdcf292db179e4a31535bcb))
+
 ## [v2.1.1](https://github.com/raykipkorir/pydaraja/releases/tag/v2.1.1) - 2026-12-22
 
 <small>[Compare with v2.1.0](https://github.com/raykipkorir/pydaraja/compare/v2.1.0...v2.1.1)</small>
