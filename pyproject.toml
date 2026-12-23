@@ -50,7 +50,7 @@ dev = [
     "pre-commit>=3.7.0",
     "coverage~=7.6.0",
     "pytest~=9.2.0",
-    "ruff>=0.11.12,<0.18.0",
+    "ruff~=0.17.8",
     "pyright==1.1.414",
 ]
 
@@ -60,6 +60,10 @@ cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true 
 
 # the version comes from the latest git tag, e.g. v1.2.3
 [tool.setuptools_scm]
+
+# set explicitly because ruff's defaults grow between releases
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
 
 [tool.coverage.run]
 source = ["pydaraja"]
