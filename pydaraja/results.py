@@ -1,6 +1,7 @@
 """Daraja's responses and results as objects."""
 
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from requests import Response
@@ -160,3 +161,35 @@ def parse_result(payload: dict) -> DarajaResult:
         )
     except (KeyError, TypeError, AttributeError) as error:
         raise DarajaError("Not a valid Daraja result.") from error
+
+
+@dataclass(frozen=True)
+class AccountBalance:
+    """Balance of one of the business's M-PESA accounts."""
+
+    name: str
+    currency: str
+    current: Decimal
+    available: Decimal
+    reserved: Decimal
+    uncleared: Decimal
+
+
+def parse_account_balance(value: str) -> dict[str, AccountBalance]:
+    """Parse the AccountBalance parameter of an account balance result.
+
+    :param value: Accounts separated by &, each with fields separated by |
+    :return: Balances by account name, e.g. "Utility Account"
+    :raises DarajaError: If the value is not in Daraja's format
+    """
+    balances = {}
+    try:
+        for account in value.split("&"):
+            name, currency, *amounts = account.split("|")
+            current, available, reserved, uncleared = map(Decimal, amounts)
+            balances[name] = AccountBalance(
+                name, currency, current, available, reserved, uncleared
+            )
+    except (AttributeError, ValueError, InvalidOperation) as error:
+        raise DarajaError("Not a valid Daraja account balance.") from error
+    return balances

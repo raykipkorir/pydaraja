@@ -15,6 +15,12 @@ CONFIG = {
     "callback_url": "https://callback.test",
     "account_reference": "SAF",
 }
+INITIATOR = {
+    "initiator_name": "testapiuser",
+    "security_credential": "credential",
+    "result_url": "https://app.test/result",
+    "queue_timeout_url": "https://app.test/timeout",
+}
 OK = {"ResponseCode": "0"}
 
 

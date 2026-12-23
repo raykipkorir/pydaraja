@@ -12,6 +12,7 @@ It supports these Daraja services:
 - **STK push** (Lipa na M-PESA Online, also called M-PESA Express): prompt a customer to pay from their phone, to a PayBill or till number
 - **STK push query**: check the status of that payment
 - **Transaction status**: find out what happened to any M-PESA transaction on your shortcode
+- **Account balance**: check the balances of your own M-PESA accounts
 
 ## Installation
 Requires Python 3.10 or newer.
@@ -153,7 +154,7 @@ checkout_request_id = response.checkout_request_id  # save with the order
 ### Access tokens and retries
 The gateway gets an access token when you create it and renews it shortly before it expires, so you can keep one instance for the life of your app. If Daraja rejects the token early, the gateway gets a new one and sends the request again once. One instance can be shared between threads.
 
-Access token requests, `query_stk_push` and `transaction_status` are tried up to 5 times with growing delays if they fail with a 500, 502, 503 or 504, except for errors that a retry can't fix, such as wrong credentials. A call can therefore take a while to return when Daraja is having problems.
+Access token requests, `query_stk_push`, `transaction_status` and `account_balance` are tried up to 5 times with growing delays if they fail with a 500, 502, 503 or 504, except for errors that a retry can't fix, such as wrong credentials. A call can therefore take a while to return when Daraja is having problems.
 
 `trigger_stk_push` sends the prompt request only once, because a resend could prompt the customer twice. If it fails with a server error or times out, the prompt may still have reached the customer, so don't trigger another one straight away.
 
@@ -229,8 +230,42 @@ else:
 - Match results to requests by `result.originator_conversation_id`, and ignore any you didn't ask for, because anyone can call your result URL.
 - `remarks` and `occasion` are optional comments of at most 100 characters each.
 
+### Account balance
+Use this to check how much money your business has in M-PESA, such as before sending payouts. It can't check a customer's balance.
+
+It needs the same [initiator settings](#initiator-settings-and-results) as transaction status, with the Balance Query ORG API role on the initiator.
+
+```python
+response = mpesa.account_balance()
+print(response.originator_conversation_id)  # save it to match the result
+```
+
+Daraja posts the balances to your `result_url`:
+
+```python
+from pydaraja.results import parse_account_balance, parse_result
+
+result = parse_result(payload)  # the JSON that Daraja posted
+if result.succeeded:
+    balances = parse_account_balance(result.parameters["AccountBalance"])
+    print(balances["Utility Account"].available)  # 228037.00
+else:
+    print(result.result_code, result.result_description)
+```
+
+Each balance has a `name`, a `currency`, and `current`, `available`, `reserved` and `uncleared` amounts as `Decimal`. Use `available` for money that you can spend.
+
+| Account | Holds |
+|---|---|
+| `Utility Account` | Payments from customers on a PayBill, or money for payouts on a B2C shortcode. Daraja calls it the Merchant account on tills |
+| `Working Account` | Money waiting to be moved to your bank |
+| `Charges Paid Account` | M-PESA charges, so it is usually negative |
+| `Organization Settlement Account` | PayBill money after charges, on its way to the working account |
+
+Accounts differ between shortcodes, so print `balances` once to see the exact names for yours.
+
 ### Initiator settings and results
-Transaction status requests are made on behalf of an API user, called an initiator, and Daraja sends their results to your app later. Daraja's account balance and B2C APIs work the same way, but pydaraja doesn't offer them yet.
+Transaction status and account balance requests are made on behalf of an API user, called an initiator, and Daraja sends their results to your app later. Daraja's B2C API works the same way, but pydaraja doesn't offer it yet.
 
 **Settings.** The gateway accepts `initiator_name`, `security_credential`, `result_url` and `queue_timeout_url`. Only `api_host`, the consumer key and secret, and the shortcode are needed to create a gateway. Anything else that a call needs is checked when you make the call.
 
