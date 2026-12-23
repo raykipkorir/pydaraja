@@ -18,6 +18,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # fail if uv.lock is out of date instead of updating it
+  UV_LOCKED: 1
+
 jobs:
   lint:
 
@@ -32,17 +36,18 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: latest-known
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install .[ci]
+          uv sync
       - name: Lint and Type check
         run: |
-          tox -e lint
+          make lint
+          make type_check
       
   test:
     runs-on: ubuntu-latest
@@ -56,19 +61,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: latest-known
           python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install .[ci]
+          uv sync
       - name: Test with pytest
         run: |
-          tox -e test
+          make test
       - name: Show the coverage report on the run page
         if: ${{ !cancelled() }}
         run: |
-          .tox/test/bin/coverage report --format=markdown --fail-under=0 >> "$GITHUB_STEP_SUMMARY"
+          uv run coverage report --format=markdown --fail-under=0 >> "$GITHUB_STEP_SUMMARY"

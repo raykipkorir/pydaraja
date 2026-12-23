@@ -23,6 +23,12 @@ Requires Python 3.10 or newer.
 pip install -U pydaraja
 ```
 
+Or, in a project that uses [uv](https://docs.astral.sh/uv/):
+
+```
+uv add pydaraja
+```
+
 ## Usage
 1. Lipa na Mpesa Online API (STK push) and STK push query API.
 
