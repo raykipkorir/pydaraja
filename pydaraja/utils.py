@@ -229,10 +229,12 @@ def _validate_account_reference(account_reference: str) -> None:
         )
 
 
-def _validate_comment(name: str, comment: str) -> None:
+def _validate_comment(name: str, comment: str, min_length: int = 0) -> None:
     """Validate the remarks or occasion of an initiator request."""
     if len(comment) > MAX_COMMENT_LENGTH:
         raise DarajaError(f"{name} must be at most {MAX_COMMENT_LENGTH} characters.")
+    if len(comment) < min_length:
+        raise DarajaError(f"{name} must be at least {min_length} characters.")
 
 
 def _validate_amount(amount: int | float) -> None:
