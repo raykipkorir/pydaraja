@@ -72,7 +72,7 @@ jobs:
         user: __token__
         password: ${{ secrets.PYPI_API_TOKEN }}
         # lets this job be rerun if a later step fails
-        skip_existing: true
+        skip-existing: true
     - name: Create the tag and GitHub release
       run: |
         gh release create "$TAG" --target "$SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
