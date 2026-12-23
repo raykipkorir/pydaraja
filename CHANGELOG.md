@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [v2.2.1](https://github.com/raykipkorir/pydaraja/releases/tag/v2.2.1) - 2026-12-23
+
+<small>[Compare with v2.2.0](https://github.com/raykipkorir/pydaraja/compare/v2.2.0...v2.2.1)</small>
+
+### Build and Chores
+
+- set ruff's rules explicitly and match pre-commit ([80d9142](https://github.com/raykipkorir/pydaraja/commit/80d9142780a492967bfc56f7c5b88fd950e01a2d))
+- bump ruff ([c6687b7](https://github.com/raykipkorir/pydaraja/commit/c6687b7155d4fb12f2363efd4df834a8f2a8957b))
+- switch from pip and tox to uv ([a041310](https://github.com/raykipkorir/pydaraja/commit/a0413101c01342cddcdec10741e9e472a5e17398))
+- use the new name of the publish action's skip-existing input ([79adc34](https://github.com/raykipkorir/pydaraja/commit/79adc34ef424332c4e73648063e4e9bb4635fc27))
+
 ## [v2.2.0](https://github.com/raykipkorir/pydaraja/releases/tag/v2.2.0) - 2026-12-23
 
 <small>[Compare with v2.1.1](https://github.com/raykipkorir/pydaraja/compare/v2.1.1...v2.2.0)</small>
