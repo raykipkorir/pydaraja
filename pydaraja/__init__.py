@@ -103,6 +103,7 @@ class MpesaPaymentGateway:
         self._transaction_status_url = (
             f"{self.api_host}/mpesa/transactionstatus/v1/query"
         )
+        self._account_balance_url = f"{self.api_host}/mpesa/accountbalance/v1/query"
         self._access_token_expiration_time = 0.0
         self._access_token_lock = threading.Lock()
         self._access_token = self._get_access_token()
@@ -196,6 +197,27 @@ class MpesaPaymentGateway:
         password_bytes = password_str.encode("ascii")
         return base64.b64encode(password_bytes).decode("utf-8")
 
+    def _make_initiator_request(
+        self, url: str, command_id: str, remarks: str, extra: dict | None = None
+    ) -> InitiatorResponse:
+        """Send a query on behalf of the initiator, about the gateway's shortcode."""
+        _validate_comment("remarks", remarks)
+        self._require_settings(
+            "initiator_name", "security_credential", "result_url", "queue_timeout_url"
+        )
+        payload = {
+            "Initiator": self.initiator_name,
+            "SecurityCredential": self.security_credential,
+            "CommandID": command_id,
+            "PartyA": self.business_shortcode,
+            "IdentifierType": SHORTCODE_IDENTIFIER_TYPE,
+            "ResultURL": self.result_url,
+            "QueueTimeOutURL": self.queue_timeout_url,
+            "Remarks": remarks,
+            **(extra or {}),
+        }
+        return InitiatorResponse(self._make_request(url=url, json=payload))
+
     def trigger_stk_push(
         self,
         phone_number: str,
@@ -285,26 +307,27 @@ class MpesaPaymentGateway:
         """
         if not transaction_id and not original_conversation_id:
             raise DarajaError("Provide transaction_id or original_conversation_id.")
-        _validate_comment("remarks", remarks)
         _validate_comment("occasion", occasion or "")
-        self._require_settings(
-            "initiator_name", "security_credential", "result_url", "queue_timeout_url"
-        )
-        payload = {
-            "Initiator": self.initiator_name,
-            "SecurityCredential": self.security_credential,
-            "CommandID": "TransactionStatusQuery",
-            "PartyA": self.business_shortcode,
-            "IdentifierType": SHORTCODE_IDENTIFIER_TYPE,
-            "ResultURL": self.result_url,
-            "QueueTimeOutURL": self.queue_timeout_url,
-            "Remarks": remarks,
-        }
         optional = {
             "TransactionID": transaction_id,
             "OriginalConversationID": original_conversation_id,
             "Occasion": occasion,
         }
-        payload.update({name: value for name, value in optional.items() if value})
-        response = self._make_request(url=self._transaction_status_url, json=payload)
-        return InitiatorResponse(response)
+        return self._make_initiator_request(
+            self._transaction_status_url,
+            "TransactionStatusQuery",
+            remarks,
+            {name: value for name, value in optional.items() if value},
+        )
+
+    def account_balance(self, remarks: str = "OK") -> InitiatorResponse:
+        """Ask for the balances of the business's own M-PESA accounts.
+
+        Daraja posts the answer to the gateway's result_url. Read it with
+        pydaraja.results.parse_result and parse_account_balance.
+
+        :param remarks: Comment sent with the request. At most 100 characters
+        """
+        return self._make_initiator_request(
+            self._account_balance_url, "AccountBalance", remarks
+        )

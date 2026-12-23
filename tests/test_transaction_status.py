@@ -6,14 +6,8 @@ from pydaraja import MpesaPaymentGateway
 from pydaraja.exceptions import DarajaError, MissingSettingError
 from pydaraja.results import InitiatorResponse, parse_result
 
-from .conftest import CONFIG, make_response, token
+from .conftest import CONFIG, INITIATOR, make_response, token
 
-INITIATOR = {
-    "initiator_name": "testapiuser",
-    "security_credential": "credential",
-    "result_url": "https://app.test/result",
-    "queue_timeout_url": "https://app.test/timeout",
-}
 ACCEPTED = {
     "OriginatorConversationID": "1236-7134259-1",
     "ConversationID": "AG_20210709_1234409f86436c583e3f",
