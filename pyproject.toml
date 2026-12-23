@@ -39,6 +39,12 @@ security = [
     "cryptography>=42"
 ]
 
+[project.urls]
+"Homepage" = "https://github.com/raykipkorir/pydaraja"
+"Bug Tracker" = "https://github.com/raykipkorir/pydaraja/issues"
+
+# only for working on pydaraja: unlike the extras above, these aren't published
+[dependency-groups]
 dev = [
     "cryptography>=42",
     "pre-commit>=3.7.0",
@@ -48,14 +54,9 @@ dev = [
     "pyright==1.1.414",
 ]
 
-ci = [
-  "tox>=4.34.1",
-  "tox-uv>=1.29.0"
-]
-
-[project.urls]
-"Homepage" = "https://github.com/raykipkorir/pydaraja"
-"Bug Tracker" = "https://github.com/raykipkorir/pydaraja/issues"
+[tool.uv]
+# the version comes from git, so rebuild when commits or tags change
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
 
 # the version comes from the latest git tag, e.g. v1.2.3
 [tool.setuptools_scm]

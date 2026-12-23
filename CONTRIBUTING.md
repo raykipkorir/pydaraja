@@ -9,6 +9,11 @@ This project's objective is to provide an intuitive way for python users to inte
 1. Fork the repo
 2. Clone your repo
 3. Create a branch for your changes
+4. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run `uv sync`. It installs Python if needed, and everything else into `.venv`.
+
+Run `make` to format, lint, type check and test. The `make` commands use uv, so you don't need to activate `.venv`.
+
+To add a dependency, run `uv add <package>` if pydaraja's users need it, or `uv add --dev <package>` if only contributors do. Commit `uv.lock` with your change.
 
 N/B -> Don't start developing from the main branch.
 

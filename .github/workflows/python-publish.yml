@@ -41,10 +41,12 @@ jobs:
         ref: ${{ github.event.pull_request.merge_commit_sha }}
         # the package version comes from git tags
         fetch-depth: 0
-    - name: Set up Python
-      uses: actions/setup-python@v7
+    - name: Install uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
+        version: latest-known
         python-version: '3.12'
+        enable-cache: false
     - name: Check the version and get the release notes
       run: |
         [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$TAG is not a version tag"; exit 1; }
@@ -54,15 +56,11 @@ jobs:
           printing { print }
         ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
         grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md has no entry for $TAG"; exit 1; }
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install .[ci]
     - name: Build package
       run: |
         # only on this machine: the real tag is created after the upload succeeds
         git tag "$TAG"
-        tox -e package
+        uv build --no-sources
         ls dist
         test -f "dist/pydaraja-${TAG#v}.tar.gz"
         test -f "dist/pydaraja-${TAG#v}-py3-none-any.whl"

@@ -3,28 +3,28 @@ all: format lint type_check test
 
 .PHONY: test
 test:
-	coverage run -m pytest .
-	coverage report
+	uv run coverage run -m pytest .
+	uv run coverage report
 
 .PHONY: test_incr
 test_incr:
-	pytest tests --testmon --no-cov -n auto
+	uv run pytest tests --testmon --no-cov -n auto
 
 .PHONY: lint
 lint:
-	ruff check --fix .
+	uv run ruff check --fix .
 
 .PHONY: format
 format:
-	ruff format .
+	uv run ruff format .
 
 .PHONY: type_check
 type_check:
-	pyright pydaraja/
+	uv run pyright pydaraja/
 
 .PHONY: clean
 clean:
-	rm -rf .pytest_cache .tox dist .coverage pydaraja.egg-info build celerybeat-schedule .ruff_cache .testmondata .eggs
+	rm -rf .pytest_cache dist .coverage pydaraja.egg-info build celerybeat-schedule .ruff_cache .testmondata .eggs
 	py3clean .
 
 .PHONY: changelog
@@ -37,11 +37,12 @@ changelog:
 
 .PHONY: package
 package:
-	tox -e package
+	rm -rf dist
+	uv build --no-sources
 
 .PHONY: publish
 publish:
-	tox -e publish
+	uv publish
 
 .PHONY: help
 help:
