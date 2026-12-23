@@ -106,6 +106,17 @@ class InitiatorResponse(_DarajaResponse):
         return self._optional("ConversationID")
 
 
+class C2bResponse(_DarajaResponse):
+    """Daraja's reply to registering C2B URLs or simulating a payment."""
+
+    @property
+    def originator_conversation_id(self) -> str | None:
+        # Daraja misspells this field in C2B responses
+        return self._optional("OriginatorCoversationID") or self._optional(
+            "OriginatorConversationID"
+        )
+
+
 @dataclass(frozen=True)
 class DarajaResult:
     """Outcome of a request that Daraja processes in the background.

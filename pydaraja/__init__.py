@@ -10,12 +10,13 @@ import requests
 from requests import ConnectionError, Response
 
 from .constants import (
+    C2B_RESPONSE_TYPES,
     SHORTCODE_IDENTIFIER_TYPE,
     TOKEN_EXPIRY_MARGIN_SECONDS,
     TransactionType,
 )
 from .exceptions import DarajaError, InvalidUrlError, MissingSettingError
-from .results import InitiatorResponse, StkPushResponse, StkPushStatus
+from .results import C2bResponse, InitiatorResponse, StkPushResponse, StkPushStatus
 from .utils import (
     _access_token_rejected,
     _format_phone_number,
@@ -104,6 +105,8 @@ class MpesaPaymentGateway:
             f"{self.api_host}/mpesa/transactionstatus/v1/query"
         )
         self._account_balance_url = f"{self.api_host}/mpesa/accountbalance/v1/query"
+        self._c2b_register_url = f"{self.api_host}/mpesa/c2b/v2/registerurl"
+        self._c2b_simulate_url = f"{self.api_host}/mpesa/c2b/v2/simulate"
         self._access_token_expiration_time = 0.0
         self._access_token_lock = threading.Lock()
         self._access_token = self._get_access_token()
@@ -330,4 +333,63 @@ class MpesaPaymentGateway:
         """
         return self._make_initiator_request(
             self._account_balance_url, "AccountBalance", remarks
+        )
+
+    def register_c2b_urls(
+        self,
+        confirmation_url: str,
+        validation_url: str,
+        response_type: str = "Completed",
+    ) -> C2bResponse:
+        """Tell Daraja where to post payments made directly to the shortcode.
+
+        In production this works once. To change the URLs, delete them on the Daraja
+        portal first.
+
+        :param confirmation_url: Receives every completed payment
+        :param validation_url: Asked to accept or reject each payment first, if
+            Safaricom has turned on external validation for the shortcode
+        :param response_type: What M-PESA does with a payment if validation_url
+            doesn't answer in time: "Completed" or "Cancelled"
+        """
+        if response_type not in C2B_RESPONSE_TYPES:
+            raise DarajaError(
+                f"response_type must be {' or '.join(C2B_RESPONSE_TYPES)}."
+            )
+        payload = {
+            "ShortCode": self.business_shortcode,
+            "ResponseType": response_type,
+            "ConfirmationURL": confirmation_url,
+            "ValidationURL": validation_url,
+        }
+        return C2bResponse(self._make_request(url=self._c2b_register_url, json=payload))
+
+    def simulate_c2b(
+        self, phone_number: str, amount: int, account_reference: str | None = None
+    ) -> C2bResponse:
+        """Simulate a customer paying the shortcode directly. Sandbox only.
+
+        :param phone_number: Daraja's test number, 254708374149
+        :param amount: Amount to pay. Must be greater than 0
+        :param account_reference: Account number that the customer enters. Defaults to
+            the gateway's account_reference. Not used for Buy Goods
+        """
+        _validate_phone_number(phone_number)
+        _validate_amount(amount)
+        if self.transaction_type is TransactionType.BUY_GOODS:
+            account_reference = None
+        else:
+            account_reference = account_reference or self.account_reference
+            if not account_reference:
+                raise _missing_setting_error("account_reference")
+        payload = {
+            "ShortCode": int(self.till_number or self.business_shortcode),
+            "CommandID": self.transaction_type.value,
+            "Amount": amount,
+            "Msisdn": int(_format_phone_number(phone_number)),
+            "BillRefNumber": account_reference,
+        }
+        # a resend could simulate the payment twice
+        return C2bResponse(
+            self._make_request(url=self._c2b_simulate_url, json=payload, retry=False)
         )

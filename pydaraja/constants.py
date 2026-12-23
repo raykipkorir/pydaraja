@@ -16,6 +16,8 @@ MAX_ACCOUNT_REFERENCE_LENGTH = 12
 MAX_COMMENT_LENGTH = 100
 # tells Daraja that PartyA is a business shortcode
 SHORTCODE_IDENTIFIER_TYPE = "4"
+# what M-PESA does with a payment if the validation URL doesn't answer in time
+C2B_RESPONSE_TYPES = ("Completed", "Cancelled")
 
 
 class TransactionType(Enum):
@@ -23,6 +25,17 @@ class TransactionType(Enum):
 
     PAYBILL = "CustomerPayBillOnline"
     BUY_GOODS = "CustomerBuyGoodsOnline"
+
+
+class C2bRejection(Enum):
+    """Reasons for rejecting a payment at your validation URL."""
+
+    INVALID_PHONE_NUMBER = "C2B00011"
+    INVALID_ACCOUNT_NUMBER = "C2B00012"
+    INVALID_AMOUNT = "C2B00013"
+    INVALID_KYC_DETAILS = "C2B00014"
+    INVALID_SHORTCODE = "C2B00015"
+    OTHER = "C2B00016"
 
 
 class DarajaErrorMessages(Enum):
