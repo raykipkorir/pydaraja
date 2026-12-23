@@ -13,6 +13,7 @@ It supports these Daraja services:
 - **STK push query**: check the status of that payment
 - **Transaction status**: find out what happened to any M-PESA transaction on your shortcode
 - **Account balance**: check the balances of your own M-PESA accounts
+- **C2B**: get notified when customers pay your PayBill or till directly, and optionally accept or reject each payment
 
 ## Installation
 Requires Python 3.10 or newer.
@@ -52,6 +53,8 @@ if status.succeeded:
 else:
     print(status.result_code, status.result_description)  # 1032 Request cancelled by user
 ```
+
+Don't use words such as `mpesa` or `safaricom` in any URL that you give Daraja, since it may not send anything to them. In production, URLs must start with `https://`.
 
 Phone numbers can start with `+254`, `254` or `0`, or have no prefix, such as `712345678`.
 
@@ -127,7 +130,7 @@ def get_gateway(tenant):
             consumer_secret=tenant.consumer_secret,
             business_shortcode=tenant.shortcode,
             passkey=tenant.passkey,
-            callback_url=f"https://yourapp.com/mpesa/callback/{tenant.id}",
+            callback_url=f"https://yourapp.com/payments/callback/{tenant.id}",
             account_reference=tenant.short_name,  # max 12 characters
             transaction_type=(
                 TransactionType.BUY_GOODS
@@ -154,7 +157,7 @@ checkout_request_id = response.checkout_request_id  # save with the order
 ### Access tokens and retries
 The gateway gets an access token when you create it and renews it shortly before it expires, so you can keep one instance for the life of your app. If Daraja rejects the token early, the gateway gets a new one and sends the request again once. One instance can be shared between threads.
 
-Access token requests, `query_stk_push`, `transaction_status` and `account_balance` are tried up to 5 times with growing delays if they fail with a 500, 502, 503 or 504, except for errors that a retry can't fix, such as wrong credentials. A call can therefore take a while to return when Daraja is having problems.
+Access token requests, `query_stk_push`, `transaction_status`, `account_balance` and `register_c2b_urls` are tried up to 5 times with growing delays if they fail with a 500, 502, 503 or 504, except for errors that a retry can't fix, such as wrong credentials. A call can therefore take a while to return when Daraja is having problems.
 
 `trigger_stk_push` sends the prompt request only once, because a resend could prompt the customer twice. If it fails with a server error or times out, the prompt may still have reached the customer, so don't trigger another one straight away.
 
@@ -189,6 +192,56 @@ These more specific exceptions are also in `pydaraja.exceptions`, and are all ty
 
 Any other error response, including server errors, raises `DarajaError` itself with Daraja's error message and the status code.
 
+### C2B (direct payments)
+Customers can pay your PayBill or till from their M-PESA menu, without an STK push. Register two URLs for Daraja to tell your app about those payments:
+
+```python
+mpesa.register_c2b_urls(
+    confirmation_url="https://yourapp.com/payments/confirmation",
+    validation_url="https://yourapp.com/payments/validation",
+)
+```
+
+This only needs the consumer key and secret and the shortcode. In production you can register once per shortcode. To change the URLs, delete them on the Daraja portal first, under Self Services > URL Management.
+
+**Confirmation.** Daraja posts each completed payment to your confirmation URL:
+
+```python
+from pydaraja.c2b import parse_c2b_payment
+
+payment = parse_c2b_payment(payload)  # the JSON that Daraja posted
+print(payment.transaction_id, payment.amount, payment.account_reference)
+```
+
+It also has `business_shortcode`, `transaction_type`, `transaction_time`, `account_balance` (yours, after the payment), `phone_number` (partly hidden by Daraja), `first_name`, `middle_name`, `last_name`, `invoice_number` and `third_party_transaction_id`. Details that Daraja leaves empty are `None`.
+
+- STK push payments to the same shortcode can arrive here too. Save `transaction_id`, which is the M-PESA receipt number, and skip any that you already have, so that you don't count a payment twice.
+- Anyone who knows the URL can post to it, so keep it private. Before handing over anything valuable, check the payment with [transaction status](#transaction-status).
+
+**Validation (optional).** M-PESA can ask your app before it completes a payment, so that you can reject a wrong account number or amount. This is off until you ask Safaricom to turn it on for your shortcode, by emailing apisupport@safaricom.co.ke. Return one of these as the JSON response from your validation URL:
+
+```python
+from pydaraja.c2b import accept_c2b_payment, parse_c2b_payment, reject_c2b_payment
+from pydaraja.constants import C2bRejection
+
+
+def validate(payload):
+    payment = parse_c2b_payment(payload)
+    if not account_exists(payment.account_reference):  # your own check
+        return reject_c2b_payment(C2bRejection.INVALID_ACCOUNT_NUMBER)
+    return accept_c2b_payment()
+```
+
+The other reasons are `INVALID_PHONE_NUMBER`, `INVALID_AMOUNT`, `INVALID_KYC_DETAILS`, `INVALID_SHORTCODE` and `OTHER`, which is the default.
+
+Your app has about 8 seconds to answer. After that, M-PESA completes the payment, or cancels it if you registered the URLs with `response_type="Cancelled"`.
+
+**Testing.** In the sandbox, `simulate_c2b` acts as a customer paying you. Register your URLs first:
+
+```python
+mpesa.simulate_c2b(phone_number="254708374149", amount=1, account_reference="ORDER1042")
+```
+
 ### Transaction status
 Use this to find out what happened to a transaction when its callback never arrived. It works for any M-PESA transaction on your shortcode, while `query_stk_push` only covers STK push.
 
@@ -202,8 +255,8 @@ mpesa = MpesaPaymentGateway(
     business_shortcode="business_shortcode",
     initiator_name="initiator_name",
     security_credential="security_credential",
-    result_url="https://yourapp.com/mpesa/result",
-    queue_timeout_url="https://yourapp.com/mpesa/timeout",
+    result_url="https://yourapp.com/payments/result",
+    queue_timeout_url="https://yourapp.com/payments/timeout",
 )
 
 # transaction_id is the M-PESA receipt number
