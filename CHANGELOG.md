@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## [v2.2.2](https://github.com/raykipkorir/pydaraja/releases/tag/v2.2.2) - 2026-12-24
+
+<small>[Compare with v2.2.1](https://github.com/raykipkorir/pydaraja/compare/v2.2.1...v2.2.2)</small>
+
+### Features
+
+- add STK push callback parsing ([df6d2a5](https://github.com/raykipkorir/pydaraja/commit/df6d2a52b43dbb7150b77fb0155cdeb20c267e4c))
+
 ## [v2.2.1](https://github.com/raykipkorir/pydaraja/releases/tag/v2.2.1) - 2026-12-23
 
 <small>[Compare with v2.2.0](https://github.com/raykipkorir/pydaraja/compare/v2.2.0...v2.2.1)</small>
