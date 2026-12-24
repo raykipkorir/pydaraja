@@ -138,18 +138,21 @@ class DarajaResult:
         return self.result_code == "0"
 
 
-def _key_values(container: Any, name: str) -> dict[str, Any]:
-    """Flatten Daraja's Key/Value items, which can be a list or a single item."""
+def _key_values(container: Any, name: str, key: str = "Key") -> dict[str, Any]:
+    """Flatten Daraja's Key/Value items, which can be a list or a single item.
+
+    :param key: Field that names each item, which is "Name" in STK push callbacks
+    """
     items = container.get(name) if isinstance(container, dict) else None
     if isinstance(items, dict):
         items = [items]
     grouped: dict[str, list] = {}
     for item in items or []:
         # Daraja leaves out Value when it is empty
-        grouped.setdefault(item["Key"], []).append(item.get("Value"))
+        grouped.setdefault(item[key], []).append(item.get("Value"))
     return {
-        key: values[0] if len(values) == 1 else values
-        for key, values in grouped.items()
+        item_name: values[0] if len(values) == 1 else values
+        for item_name, values in grouped.items()
     }
 
 
@@ -172,6 +175,57 @@ def parse_result(payload: dict) -> DarajaResult:
         )
     except (KeyError, TypeError, AttributeError) as error:
         raise DarajaError("Not a valid Daraja result.") from error
+
+
+@dataclass(frozen=True)
+class StkCallback:
+    """Outcome of an STK push that Daraja posted to your callback URL.
+
+    The payment details are None if the customer didn't pay.
+    """
+
+    checkout_request_id: str
+    result_code: str
+    merchant_request_id: str | None = None
+    result_description: str | None = None
+    amount: Decimal | None = None
+    receipt_number: str | None = None
+    transaction_date: str | None = None
+    phone_number: str | None = None
+
+    @property
+    def succeeded(self) -> bool:
+        """Whether the customer paid."""
+        return self.result_code == "0"
+
+
+def parse_stk_callback(payload: dict) -> StkCallback:
+    """Parse the JSON body that Daraja posts to your callback URL after an STK push.
+
+    :raises DarajaError: If the payload is not an STK push callback
+    """
+    try:
+        callback = payload["Body"]["stkCallback"]
+        # Daraja leaves out CallbackMetadata when the customer didn't pay
+        details = _key_values(callback.get("CallbackMetadata"), "Item", key="Name")
+
+        def text(name: str) -> str | None:
+            value = details.get(name)
+            return None if value in (None, "") else str(value)
+
+        amount = text("Amount")
+        return StkCallback(
+            checkout_request_id=str(callback["CheckoutRequestID"]),
+            result_code=str(callback["ResultCode"]),
+            merchant_request_id=callback.get("MerchantRequestID"),
+            result_description=callback.get("ResultDesc"),
+            amount=None if amount is None else Decimal(amount),
+            receipt_number=text("MpesaReceiptNumber"),
+            transaction_date=text("TransactionDate"),
+            phone_number=text("PhoneNumber"),
+        )
+    except (KeyError, TypeError, AttributeError, InvalidOperation) as error:
+        raise DarajaError("Not a valid Daraja STK push callback.") from error
 
 
 @dataclass(frozen=True)
