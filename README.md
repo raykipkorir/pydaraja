@@ -79,10 +79,29 @@ Phone numbers can start with `+254`, `254` or `0`, or have no prefix, such as `7
 | `result_description` | `ResultDesc` | `StkPushStatus` |
 | `succeeded` | `True` if `ResultCode` is `0` | `StkPushStatus` |
 
-- An `StkPushResponse` only means that Daraja accepted the request, not that the customer paid. Use the callback or `query_stk_push` for that.
+- An `StkPushResponse` only means that Daraja accepted the request, not that the customer paid. Use the [callback](#stk-push-callback) or `query_stk_push` for that.
 - Codes are always text, such as `"0"`.
 - `checkout_request_id`, `result_code` and `succeeded` raise `DarajaError` if Daraja left the field out. The others are `None`.
 - Both are also `requests` responses, so `response.json()` and `response.status_code` still work.
+
+### STK push callback
+Daraja posts the outcome of each prompt to your `callback_url`:
+
+```python
+from pydaraja.results import parse_stk_callback
+
+callback = parse_stk_callback(payload)  # the JSON that Daraja posted
+if callback.succeeded:
+    print(callback.receipt_number, callback.amount, callback.phone_number)
+else:
+    print(callback.result_code, callback.result_description)  # 1032 Request cancelled by user
+```
+
+It also has `checkout_request_id`, `merchant_request_id` and `transaction_date`, which is text such as `"20191219102115"`. `amount` is a `Decimal`. `amount`, `receipt_number`, `transaction_date` and `phone_number` are `None` if the customer didn't pay.
+
+- Match callbacks to payments by `checkout_request_id`, and ignore any that you didn't ask for.
+- Anyone who knows the URL can post to it. Before handing over anything valuable, check the payment with `query_stk_push`.
+- `parse_stk_callback` raises `DarajaError` if the payload is not an STK push callback.
 
 ### Account reference per payment
 The gateway's `account_reference` is used by default. Pass one to `trigger_stk_push` to identify a single payment, such as an order number.

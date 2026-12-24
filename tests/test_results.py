@@ -1,13 +1,14 @@
 """STK push response tests."""
 
 import pickle
+from decimal import Decimal
 
 import pytest
 from requests import Response
 
 from pydaraja import MpesaPaymentGateway
 from pydaraja.exceptions import DarajaError
-from pydaraja.results import StkPushResponse, StkPushStatus
+from pydaraja.results import StkPushResponse, StkPushStatus, parse_stk_callback
 
 from .conftest import CONFIG, make_response
 
@@ -103,3 +104,81 @@ def test_missing_checkout_request_id_raises_only_when_read(push, body):
 def test_missing_result_code_is_not_reported_as_unpaid(query):
     with pytest.raises(DarajaError, match="ResultCode"):
         _ = query({"ResponseCode": "0"}).succeeded
+
+
+# callbacks
+
+
+def stk_callback(**fields):
+    return {
+        "Body": {
+            "stkCallback": {
+                "MerchantRequestID": "29115-34620561-1",
+                "CheckoutRequestID": "ws_CO_191220191020363925",
+                "ResultCode": 0,
+                "ResultDesc": "The service request is processed successfully.",
+                **fields,
+            }
+        }
+    }
+
+
+def test_parse_paid_stk_callback():
+    callback = parse_stk_callback(
+        stk_callback(
+            CallbackMetadata={
+                "Item": [
+                    {"Name": "Amount", "Value": 1.50},
+                    {"Name": "MpesaReceiptNumber", "Value": "NLJ7RT61SV"},
+                    {"Name": "Balance"},
+                    {"Name": "TransactionDate", "Value": 20191219102115},
+                    {"Name": "PhoneNumber", "Value": 254708374149},
+                ]
+            }
+        )
+    )
+    assert callback.succeeded
+    assert callback.result_code == "0"
+    assert callback.result_description == (
+        "The service request is processed successfully."
+    )
+    assert callback.merchant_request_id == "29115-34620561-1"
+    assert callback.checkout_request_id == "ws_CO_191220191020363925"
+    assert callback.amount == Decimal("1.5")
+    assert callback.receipt_number == "NLJ7RT61SV"
+    assert callback.transaction_date == "20191219102115"
+    assert callback.phone_number == "254708374149"
+
+
+@pytest.mark.parametrize("code", [1032, "1032"])
+def test_parse_unpaid_stk_callback(code):
+    callback = parse_stk_callback(
+        stk_callback(ResultCode=code, ResultDesc="Request cancelled by user.")
+    )
+    assert not callback.succeeded
+    assert callback.result_code == "1032"
+    assert callback.result_description == "Request cancelled by user."
+    assert callback.amount is None
+    assert callback.receipt_number is None
+    assert callback.transaction_date is None
+    assert callback.phone_number is None
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        None,
+        [],
+        {},
+        {"Body": None},
+        {"Body": {"stkCallback": None}},
+        {"Body": {"stkCallback": {"ResultCode": 0}}},
+        {"Body": {"stkCallback": {"CheckoutRequestID": "ws_CO_1"}}},
+        {"Result": {"ResultCode": 0}},
+        stk_callback(CallbackMetadata={"Item": [{"Value": 1}]}),
+        stk_callback(CallbackMetadata={"Item": [{"Name": "Amount", "Value": "x"}]}),
+    ],
+)
+def test_invalid_stk_callbacks_raise(payload):
+    with pytest.raises(DarajaError, match="Not a valid"):
+        parse_stk_callback(payload)
